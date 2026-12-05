@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -165,6 +165,12 @@ namespace AnniPlayer.Services
         {
             if (string.IsNullOrWhiteSpace(url)) return;
 
+            string targetFile;
+            bool isHls;
+            bool isMpd;
+            CancellationTokenSource downloadCts;
+            CancellationToken token;
+
             lock (_lock)
             {
                 StopDownload();
@@ -180,11 +186,11 @@ namespace AnniPlayer.Services
                 catch { }
 
                 string baseName = GenerateSafeFileName(url, customTitle);
-                bool isHls = url.Contains(".m3u8", StringComparison.OrdinalIgnoreCase);
-                bool isMpd = url.Contains(".mpd", StringComparison.OrdinalIgnoreCase);
+                isHls = url.Contains(".m3u8", StringComparison.OrdinalIgnoreCase);
+                isMpd = url.Contains(".mpd", StringComparison.OrdinalIgnoreCase);
                 string ext = (isHls || isMpd) ? ".mp4" : GetExtensionFromUrl(url);
 
-                string targetFile = Path.Combine(saveDir, $"{baseName}{ext}");
+                targetFile = Path.Combine(saveDir, $"{baseName}{ext}");
                 int counter = 1;
                 while (File.Exists(targetFile))
                 {
@@ -195,55 +201,56 @@ namespace AnniPlayer.Services
                 CurrentSavePath = targetFile;
                 IsDownloading = true;
 
-                var downloadCts = new CancellationTokenSource();
+                downloadCts = new CancellationTokenSource();
                 _activeCts = downloadCts;
-                var token = downloadCts.Token;
-
-                Started?.Invoke(CurrentSavePath);
-
-                Task.Run(async () =>
-                {
-                    try
-                    {
-                        if (isHls)
-                        {
-                            await DownloadHlsAsync(url, targetFile, token);
-                        }
-                        else if (isMpd)
-                        {
-                            await DownloadMpdAsync(url, targetFile, token);
-                        }
-                        else
-                        {
-                            await DownloadDirectStreamAsync(url, targetFile, token);
-                        }
-
-                        bool isCurrentDownload = CompleteDownload(downloadCts);
-                        if (isCurrentDownload && !token.IsCancellationRequested && File.Exists(targetFile))
-                        {
-                            Completed?.Invoke(targetFile);
-                        }
-                    }
-                    catch (OperationCanceledException)
-                    {
-                        // Clean up temporary files on user cancellation if incomplete
-                        CleanupPartFile(targetFile);
-                        CompleteDownload(downloadCts);
-                    }
-                    catch (Exception ex)
-                    {
-                        CleanupPartFile(targetFile);
-                        if (CompleteDownload(downloadCts))
-                        {
-                            Failed?.Invoke(ex.Message);
-                        }
-                    }
-                    finally
-                    {
-                        downloadCts.Dispose();
-                    }
-                });
+                token = downloadCts.Token;
             }
+
+            // Invoke Started outside _lock to prevent lock-inversion deadlocks with UI subscribers
+            Started?.Invoke(targetFile);
+
+            Task.Run(async () =>
+            {
+                try
+                {
+                    if (isHls)
+                    {
+                        await DownloadHlsAsync(url, targetFile, token);
+                    }
+                    else if (isMpd)
+                    {
+                        await DownloadMpdAsync(url, targetFile, token);
+                    }
+                    else
+                    {
+                        await DownloadDirectStreamAsync(url, targetFile, token);
+                    }
+
+                    bool isCurrentDownload = CompleteDownload(downloadCts);
+                    if (isCurrentDownload && !token.IsCancellationRequested && File.Exists(targetFile))
+                    {
+                        Completed?.Invoke(targetFile);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    // Clean up temporary files on user cancellation if incomplete
+                    CleanupPartFile(targetFile);
+                    CompleteDownload(downloadCts);
+                }
+                catch (Exception ex)
+                {
+                    CleanupPartFile(targetFile);
+                    if (CompleteDownload(downloadCts))
+                    {
+                        Failed?.Invoke(ex.Message);
+                    }
+                }
+                finally
+                {
+                    downloadCts.Dispose();
+                }
+            });
         }
 
         public void StopDownload()

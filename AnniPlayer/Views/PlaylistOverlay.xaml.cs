@@ -2,10 +2,15 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using AnniPlayer.Services;
 
 namespace AnniPlayer.Views
@@ -16,12 +21,149 @@ namespace AnniPlayer.Views
         public bool IsSelected { get; set; }
     }
 
-    public class FileItem
+    public class FileItem : INotifyPropertyChanged
     {
+        public event PropertyChangedEventHandler? PropertyChanged;
+
         public string Name { get; set; } = string.Empty;
         public string Path { get; set; } = string.Empty;
         public string SizeDisplay { get; set; } = string.Empty;
         public string TypeIcon { get; set; } = "\uE8B2";
+        public bool IsMissing { get; set; }
+
+        private BitmapSource? _thumbnail;
+        public BitmapSource? Thumbnail
+        {
+            get => _thumbnail;
+            private set
+            {
+                if (!ReferenceEquals(_thumbnail, value))
+                {
+                    _thumbnail = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Thumbnail)));
+                }
+            }
+        }
+
+        private CancellationTokenSource? _thumbCts;
+        private bool _thumbLoaded;
+
+        public static FileItem Create(string path)
+        {
+            bool isUrl = PlaylistManager.IsNetworkUrl(path);
+            bool isMissing = false;
+            string sizeDisplay;
+
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                sizeDisplay = string.Empty;
+                isMissing = true;
+            }
+            else if (isUrl)
+            {
+                sizeDisplay = "URL";
+            }
+            else
+            {
+                bool exists = false;
+                long length = 0;
+                try
+                {
+                    var fi = new FileInfo(path);
+                    if (fi.Exists)
+                    {
+                        exists = true;
+                        length = fi.Length;
+                    }
+                }
+                catch { }
+
+                if (exists)
+                {
+                    sizeDisplay = FormatSize(length);
+                }
+                else
+                {
+                    isMissing = true;
+                    string missingLabel = I18nService.Instance["LibraryFileMissing"];
+                    sizeDisplay = string.IsNullOrEmpty(missingLabel) || missingLabel.StartsWith("[") ? "--" : missingLabel;
+                }
+            }
+
+            var item = new FileItem
+            {
+                Name = string.IsNullOrWhiteSpace(path) ? string.Empty : System.IO.Path.GetFileName(path),
+                Path = path,
+                SizeDisplay = sizeDisplay,
+                TypeIcon = GetMediaTypeIcon(path),
+                IsMissing = isMissing
+            };
+
+            if (!isMissing && !isUrl && ThumbnailService.Instance.TryGetCached(path, out var cached))
+            {
+                item._thumbnail = cached;
+                item._thumbLoaded = true;
+            }
+
+            return item;
+        }
+
+        public void BeginThumbnailLoad(CancellationToken listToken, Dispatcher dispatcher)
+        {
+            if (_thumbLoaded || IsMissing || string.IsNullOrWhiteSpace(Path) || PlaylistManager.IsNetworkUrl(Path))
+            {
+                return;
+            }
+
+            if (ThumbnailService.Instance.TryGetCached(Path, out var cached))
+            {
+                Thumbnail = cached;
+                _thumbLoaded = true;
+                return;
+            }
+
+            CancelThumbnailLoad();
+
+            var cts = CancellationTokenSource.CreateLinkedTokenSource(listToken);
+            _thumbCts = cts;
+            var token = cts.Token;
+            _ = LoadThumbnailInternalAsync(cts, token, dispatcher);
+        }
+
+        public void CancelThumbnailLoad()
+        {
+            var cts = Interlocked.Exchange(ref _thumbCts, null);
+            if (cts != null)
+            {
+                try { cts.Cancel(); } catch { }
+            }
+        }
+
+        private async Task LoadThumbnailInternalAsync(CancellationTokenSource cts, CancellationToken token, Dispatcher dispatcher)
+        {
+            try
+            {
+                await Task.Delay(80, token).ConfigureAwait(false);
+                if (token.IsCancellationRequested) return;
+
+                var bmp = await ThumbnailService.Instance.GetThumbnailAsync(Path, token).ConfigureAwait(false);
+                if (token.IsCancellationRequested) return;
+
+                await dispatcher.InvokeAsync(() =>
+                {
+                    if (token.IsCancellationRequested) return;
+                    Thumbnail = bmp;
+                    _thumbLoaded = true;
+                }, DispatcherPriority.Background);
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+            finally
+            {
+                Interlocked.CompareExchange(ref _thumbCts, null, cts);
+                cts.Dispose();
+            }
+        }
 
         public static string GetMediaTypeIcon(string path)
         {
@@ -64,7 +206,8 @@ namespace AnniPlayer.Views
                 }
             }
             catch { }
-            return "--";
+            string missingLabel = I18nService.Instance["LibraryFileMissing"];
+            return string.IsNullOrEmpty(missingLabel) || missingLabel.StartsWith("[") ? "--" : missingLabel;
         }
     }
 
@@ -80,6 +223,8 @@ namespace AnniPlayer.Views
         private string _editingPlaylistName = string.Empty;
         private bool _isNewPlaylist = false;
         private ObservableCollection<MergeItem> _mergeItems = new ObservableCollection<MergeItem>();
+        private CancellationTokenSource _playlistThumbCts = new();
+        private CancellationTokenSource? _hoverPreviewCts;
 
         public PlaylistOverlay()
         {
@@ -97,6 +242,7 @@ namespace AnniPlayer.Views
 
         public void ResetAndRefresh()
         {
+            CancelAllPendingThumbnails();
             _isNewPlaylist = false;
             _editingPlaylistName = string.Empty;
             _editFiles.Clear();
@@ -199,23 +345,125 @@ namespace AnniPlayer.Views
 
         private void LbPlaylists_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
+            RefreshSelectedPlaylistFiles();
+        }
+
+        private void CancelAllPendingThumbnails()
+        {
+            HideThumbPreview();
+            var newCts = new CancellationTokenSource();
+            var oldCts = Interlocked.Exchange(ref _playlistThumbCts, newCts);
+            try { oldCts.Cancel(); } catch { }
+            oldCts.Dispose();
+        }
+
+        private void HideThumbPreview()
+        {
+            var cts = Interlocked.Exchange(ref _hoverPreviewCts, null);
+            if (cts != null)
+            {
+                try { cts.Cancel(); } catch { }
+            }
+            popupThumbPreview.IsOpen = false;
+            imgThumbPreview.Source = null;
+        }
+
+        private void ThumbHost_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (sender is FrameworkElement fe && fe.DataContext is FileItem item &&
+                !item.IsMissing && !string.IsNullOrWhiteSpace(item.Path) && !PlaylistManager.IsNetworkUrl(item.Path))
+            {
+                HideThumbPreview();
+                var cts = CancellationTokenSource.CreateLinkedTokenSource(_playlistThumbCts.Token);
+                _hoverPreviewCts = cts;
+                _ = ShowThumbPreviewAfterDelayAsync(fe, item.Path, cts, cts.Token);
+            }
+        }
+
+        private void ThumbHost_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            HideThumbPreview();
+        }
+
+        private async Task ShowThumbPreviewAfterDelayAsync(FrameworkElement anchor, string path, CancellationTokenSource cts, CancellationToken token)
+        {
+            try
+            {
+                await Task.Delay(300, token);
+                if (token.IsCancellationRequested || !anchor.IsLoaded || !anchor.IsMouseOver) return;
+
+                var largeBmp = await ThumbnailService.Instance.GetLargeThumbnailAsync(path, token);
+                if (token.IsCancellationRequested || largeBmp == null || !anchor.IsLoaded || !anchor.IsMouseOver) return;
+
+                imgThumbPreview.Source = largeBmp;
+                popupThumbPreview.PlacementTarget = anchor;
+                popupThumbPreview.IsOpen = true;
+            }
+            catch (OperationCanceledException) { }
+            catch { }
+            finally
+            {
+                Interlocked.CompareExchange(ref _hoverPreviewCts, null, cts);
+                cts.Dispose();
+            }
+        }
+
+        private void ThumbHost_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (sender is FrameworkElement fe && fe.DataContext is FileItem item)
+            {
+                item.BeginThumbnailLoad(_playlistThumbCts.Token, Dispatcher);
+            }
+        }
+
+        private void ThumbHost_Unloaded(object sender, RoutedEventArgs e)
+        {
+            if (ReferenceEquals(popupThumbPreview.PlacementTarget, sender))
+            {
+                HideThumbPreview();
+            }
+            if (sender is FrameworkElement fe && fe.DataContext is FileItem item)
+            {
+                item.CancelThumbnailLoad();
+            }
+        }
+
+        private void ThumbHost_DataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+        {
+            if (ReferenceEquals(popupThumbPreview.PlacementTarget, sender))
+            {
+                HideThumbPreview();
+            }
+            if (e.OldValue is FileItem oldItem)
+            {
+                oldItem.CancelThumbnailLoad();
+            }
+            if (sender is FrameworkElement fe && fe.IsLoaded && e.NewValue is FileItem newItem)
+            {
+                newItem.BeginThumbnailLoad(_playlistThumbCts.Token, Dispatcher);
+            }
+        }
+
+        private void RefreshSelectedPlaylistFiles()
+        {
+            CancelAllPendingThumbnails();
+
             if (lbPlaylists.SelectedValue is string name)
             {
                 txtSelectedPlaylist.Text = name;
                 if (PlaylistManager.Instance.SavedPlaylists.TryGetValue(name, out var files))
                 {
-                    lbFiles.ItemsSource = files.Select(f => new FileItem 
-                    { 
-                        Name = Path.GetFileName(f), 
-                        Path = f,
-                        SizeDisplay = FileItem.GetSizeString(f),
-                        TypeIcon = FileItem.GetMediaTypeIcon(f)
-                    }).ToList();
+                    lbFiles.ItemsSource = files.Select(FileItem.Create).ToList();
                 }
                 else
                 {
                     lbFiles.ItemsSource = null;
                 }
+            }
+            else
+            {
+                lbFiles.ItemsSource = null;
+                txtSelectedPlaylist.Text = I18nService.Instance["LibraryNoSelection"];
             }
         }
 
@@ -291,6 +539,7 @@ namespace AnniPlayer.Views
 
         private void BtnClose_Click(object sender, RoutedEventArgs e)
         {
+            CancelAllPendingThumbnails();
             _isNewPlaylist = false;
             _editingPlaylistName = string.Empty;
             _editFiles.Clear();
@@ -822,6 +1071,158 @@ namespace AnniPlayer.Views
                 RefreshPlaylists();
                 lbFiles.Items.Clear();
                 txtSelectedPlaylist.Text = Services.I18nService.Instance["LibraryNoSelection"];
+            }
+        }
+
+        private async void BtnCleanInvalid_Click(object sender, RoutedEventArgs e)
+        {
+            if (PlaylistManager.Instance.SavedPlaylists.Count == 0)
+            {
+                System.Windows.MessageBox.Show(
+                    I18nService.Instance["LibraryCleanInvalidNoPlaylists"],
+                    I18nService.Instance["LibraryCleanInvalidConfirmTitle"],
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            string? selectedPlaylist = lbPlaylists.SelectedValue as string;
+            btnCleanInvalid.IsEnabled = false;
+            try
+            {
+                var snapshot = PlaylistManager.Instance.SavedPlaylists
+                    .ToDictionary(kvp => kvp.Key, kvp => kvp.Value.ToList());
+
+                var invalidByPlaylist = await Task.Run(() => PlaylistManager.FindInvalidLibraryEntries(snapshot));
+                if (invalidByPlaylist.Count == 0)
+                {
+                    System.Windows.MessageBox.Show(
+                        I18nService.Instance["LibraryCleanInvalidNoneFound"],
+                        I18nService.Instance["LibraryCleanInvalidConfirmTitle"],
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                    return;
+                }
+
+                int totalMissing = 0;
+                int selectedMissing = 0;
+                foreach (var kvp in invalidByPlaylist)
+                {
+                    int countInList = snapshot[kvp.Key].Count(entry => kvp.Value.Contains(entry ?? string.Empty));
+                    totalMissing += countInList;
+                    if (!string.IsNullOrEmpty(selectedPlaylist) && string.Equals(kvp.Key, selectedPlaylist, StringComparison.Ordinal))
+                    {
+                        selectedMissing = countInList;
+                    }
+                }
+
+                string confirmMsg;
+                if (!string.IsNullOrEmpty(selectedPlaylist) && invalidByPlaylist.Count == 1 && selectedMissing == totalMissing)
+                {
+                    confirmMsg = string.Format(
+                        I18nService.Instance["LibraryCleanInvalidConfirmSingle"],
+                        selectedPlaylist,
+                        selectedMissing);
+                }
+                else if (!string.IsNullOrEmpty(selectedPlaylist) && selectedMissing > 0)
+                {
+                    confirmMsg = string.Format(
+                        I18nService.Instance["LibraryCleanInvalidConfirmAllWithSelected"],
+                        totalMissing,
+                        invalidByPlaylist.Count,
+                        selectedPlaylist,
+                        selectedMissing);
+                }
+                else
+                {
+                    confirmMsg = string.Format(
+                        I18nService.Instance["LibraryCleanInvalidConfirmAll"],
+                        totalMissing,
+                        invalidByPlaylist.Count);
+                }
+
+                var confirm = System.Windows.MessageBox.Show(
+                    confirmMsg,
+                    I18nService.Instance["LibraryCleanInvalidConfirmTitle"],
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning);
+
+                if (confirm != MessageBoxResult.Yes) return;
+
+                var (removedCount, updatedPlaylists) = PlaylistManager.Instance.RemoveInvalidEntriesByMap(invalidByPlaylist);
+                RefreshPlaylistsPreserveSelection(selectedPlaylist);
+                RefreshSelectedPlaylistFiles();
+
+                System.Windows.MessageBox.Show(
+                    string.Format(I18nService.Instance["LibraryCleanInvalidSuccess"], removedCount, updatedPlaylists),
+                    I18nService.Instance["LibraryCleanInvalidConfirmTitle"],
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            finally
+            {
+                btnCleanInvalid.IsEnabled = true;
+            }
+        }
+
+        private async void BtnCleanInvalidEdit_Click(object sender, RoutedEventArgs e)
+        {
+            if (_editFiles.Count == 0)
+            {
+                System.Windows.MessageBox.Show(
+                    I18nService.Instance["LibraryCleanInvalidNoneFound"],
+                    I18nService.Instance["LibraryCleanInvalidConfirmTitle"],
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            btnCleanInvalidEdit.IsEnabled = false;
+            try
+            {
+                var snapshot = _editFiles.ToList();
+                var invalidSet = await Task.Run(() =>
+                {
+                    var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var entry in snapshot)
+                    {
+                        if (!PlaylistManager.IsMediaEntryValid(entry))
+                        {
+                            set.Add(entry ?? string.Empty);
+                        }
+                    }
+                    return set;
+                });
+
+                if (invalidSet.Count == 0)
+                {
+                    System.Windows.MessageBox.Show(
+                        I18nService.Instance["LibraryCleanInvalidNoneFound"],
+                        I18nService.Instance["LibraryCleanInvalidConfirmTitle"],
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Information);
+                    return;
+                }
+
+                int removed = 0;
+                for (int i = _editFiles.Count - 1; i >= 0; i--)
+                {
+                    if (invalidSet.Contains(_editFiles[i] ?? string.Empty))
+                    {
+                        _editFiles.RemoveAt(i);
+                        removed++;
+                    }
+                }
+
+                System.Windows.MessageBox.Show(
+                    string.Format(I18nService.Instance["LibraryCleanInvalidEditSuccess"], removed),
+                    I18nService.Instance["LibraryCleanInvalidConfirmTitle"],
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+            finally
+            {
+                btnCleanInvalidEdit.IsEnabled = true;
             }
         }
     }

@@ -1204,6 +1204,8 @@
                              Foreground="#CCCCCC" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              ScrollViewer.VerticalScrollBarVisibility="Auto"
                              ScrollViewer.CanContentScroll="True"
+                             VirtualizingStackPanel.IsVirtualizing="True"
+                             VirtualizingStackPanel.VirtualizationMode="Recycling"
                              PreviewMouseWheel="LbPlaylist_PreviewMouseWheel"
                              PreviewMouseLeftButtonDown="LbPlaylist_PreviewMouseLeftButtonDown"
                              PreviewMouseMove="LbPlaylist_PreviewMouseMove"
@@ -1211,7 +1213,7 @@
                              SelectionChanged="LbPlaylist_SelectionChanged" MouseDoubleClick="LbPlaylist_MouseDoubleClick">
                         <ListBox.ItemContainerStyle>
                             <Style TargetType="ListBoxItem">
-                                <Setter Property="Padding" Value="16,10"/>
+                                <Setter Property="Padding" Value="12,6"/>
                                 <Setter Property="BorderThickness" Value="0,0,0,1"/>
                                 <Setter Property="BorderBrush" Value="#20FFFFFF"/>
                                 <Setter Property="Cursor" Value="Hand"/>
@@ -1242,9 +1244,47 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="&#xE103;" FontFamily="Segoe MDL2 Assets" Foreground="{DynamicResource ThemeAccentBrush}" 
-                                               VerticalAlignment="Center" Margin="0,0,10,0" FontSize="14"
-                                               Visibility="{Binding IsPlaying, Converter={StaticResource BoolToVis}}"/>
+                                    <Border Width="56" Height="32" CornerRadius="4" ClipToBounds="True" Margin="0,0,10,0"
+                                            BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1"
+                                            Loaded="DrawerThumbHost_Loaded" Unloaded="DrawerThumbHost_Unloaded" DataContextChanged="DrawerThumbHost_DataContextChanged"
+                                            MouseEnter="DrawerThumbHost_MouseEnter" MouseLeave="DrawerThumbHost_MouseLeave">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#26000000"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                        <Setter Property="Background" Value="#28FF4444"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid>
+                                            <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="14"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Text" Value="{Binding TypeIcon}"/>
+                                                        <Setter Property="Foreground" Value="{DynamicResource ThemeTextBrush}"/>
+                                                        <Setter Property="Opacity" Value="0.75"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                                <Setter Property="Text" Value="&#xE783;"/>
+                                                                <Setter Property="Foreground" Value="#FFFF6B6B"/>
+                                                                <Setter Property="Opacity" Value="0.95"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                            <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"
+                                                   RenderOptions.BitmapScalingMode="HighQuality"/>
+                                            <Border Background="#99000000" Visibility="{Binding IsPlaying, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Text="&#xE103;" FontFamily="Segoe MDL2 Assets"
+                                                           Foreground="{DynamicResource ThemeAccentBrush}"
+                                                           FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
                                     <TextBlock Grid.Column="1" Text="{Binding Title}" TextTrimming="CharacterEllipsis" 
                                                VerticalAlignment="Center" ToolTip="{Binding FilePath}">
                                         <TextBlock.Style>
@@ -1254,6 +1294,9 @@
                                                     <DataTrigger Binding="{Binding IsPlaying}" Value="True">
                                                         <Setter Property="Foreground" Value="{DynamicResource ThemeAccentBrush}"/>
                                                         <Setter Property="FontWeight" Value="Bold"/>
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                        <Setter Property="Opacity" Value="0.55"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -1301,6 +1344,27 @@
                 </Grid>
             </Border>
         </Grid>
+        </Popup>
+
+        <Popup x:Name="popupDrawerThumbPreview" AllowsTransparency="True" Placement="Left" HorizontalOffset="2"
+               StaysOpen="True" PopupAnimation="Fade" IsHitTestVisible="False">
+            <Border Margin="12" IsHitTestVisible="False">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.55" Color="Black"/>
+                </Border.Effect>
+                <Grid>
+                    <Border x:Name="maskDrawerThumbPreview" Background="Black" CornerRadius="8"/>
+                    <Image x:Name="imgDrawerThumbPreview" MaxWidth="480" MaxHeight="360" Stretch="Uniform"
+                           RenderOptions.BitmapScalingMode="HighQuality">
+                        <Image.OpacityMask>
+                            <VisualBrush Visual="{Binding ElementName=maskDrawerThumbPreview}"/>
+                        </Image.OpacityMask>
+                    </Image>
+                    <Border CornerRadius="8" BorderBrush="{DynamicResource ThemeBorderBrush}"
+                            BorderThickness="{DynamicResource ThemeBorderThickness}"
+                            Background="Transparent" IsHitTestVisible="False"/>
+                </Grid>
+            </Border>
         </Popup>
 
         <!-- Playlist Overlay Popup (Modal) -->

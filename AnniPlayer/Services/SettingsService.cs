@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -414,18 +414,36 @@ namespace AnniPlayer.Services
             }
         }
 
+        private static readonly JsonSerializerOptions _writeOptions = new JsonSerializerOptions { WriteIndented = true };
+        private readonly object _fileSaveLock = new object();
+
         public void Save()
         {
+            bool saved = false;
             try
             {
-                var options = new JsonSerializerOptions { WriteIndented = true };
-                string json = JsonSerializer.Serialize(Config, options);
-                File.WriteAllText(_configFilePath, json);
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Config)));
+                string json;
+                lock (_historyLock)
+                {
+                    json = JsonSerializer.Serialize(Config, _writeOptions);
+                }
+
+                lock (_fileSaveLock)
+                {
+                    string tempPath = _configFilePath + ".tmp";
+                    File.WriteAllText(tempPath, json, System.Text.Encoding.UTF8);
+                    File.Move(tempPath, _configFilePath, overwrite: true);
+                    saved = true;
+                }
             }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine($"[SettingsService] Save failed: {ex.Message}");
+            }
+
+            if (saved)
+            {
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Config)));
             }
         }
     }

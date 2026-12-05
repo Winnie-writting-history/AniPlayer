@@ -3,6 +3,9 @@
 > **AniPlayer — Minimalist, Ad-Free, Modern Hardware-Accelerated Media Player for Windows**
 
 ### 🛠️ What's Changed in v1.0.1
+- **Upgraded Playlist Thumbnail Previews**:
+  - Added fast, on-demand asynchronous thumbnail previews (powered by Windows Shell cache and a bounded in-memory LRU cache) to both the Media Library and the right-side Playlist drawer, with clear missing-file placeholders.
+  - Added a 0.3s-debounced floating large thumbnail preview on hover with rounded corners tightly framed by the active theme border.
 - **Fixed minor bugs when black bar cropping and background filling work together**:
   - **Decoupled States**: Fully separated Smart Fill (ambient blur) toggle and autocrop state machines to prevent mutual interference.
   - **Narrow-Edge Detection**: Added independent single-edge detection for thin bars (2–24px), preserving strict symmetric rules for larger bars.
@@ -53,8 +56,8 @@
 
 ### 🛡️ SHA-256 Checksums
 ```text
-d8f2e32321fcd2141eede5048c99159b11e8b7b46843d37ef029d7be0af8a806  AniPlayer-v1.0.1-Win11-FrameworkDependent.zip (Win11 Framework-Dependent)
-869319cff5d7bf2dd0b8df1649f4c01c698c3c46472d79794ce40e4b1c205d8e  AniPlayer-v1.0.1-Windows-x64-Self-Contained.zip (Self-Contained Standalone)
+8673829d28689a60634c868bac58ea8362c6eb59f507207fbb376f9b342c38a7  AniPlayer-v1.0.1-Win11-FrameworkDependent.zip (Win11 Framework-Dependent)
+3848eb763ec9d041de991d7aa58f15e30cf7633ee5b47c5ff129a3ecf7860d2e  AniPlayer-v1.0.1-Windows-x64-Self-Contained.zip (Self-Contained Standalone)
 ```
 
 ---

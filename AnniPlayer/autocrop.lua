@@ -100,7 +100,7 @@ local function crop_is_safe(crop, source_w, source_h)
     return crop.w >= source_w * options.min_ratio and crop.h >= source_h * options.min_ratio
 end
 
--- ── Right-Side Raw Frame Scanner (画面右侧无干扰精准分析器) ──
+-- ── Right-Side Raw Frame Scanner (画面右侧边缘无干扰精准分析器) ──
 local function scan_raw_frame(frame, threshold)
     if not frame or not frame.data or not frame.w or not frame.h or not frame.stride then
         return nil
@@ -112,60 +112,8 @@ local function scan_raw_frame(frame, threshold)
     local data = frame.data
     local thresh = threshold or 24
 
-    -- 1. 上下黑边精准检测：严格限定在画面右侧区间 [0.45 * w .. 0.95 * w]
-    -- 该区间彻底绕开左上角台标、星标、网站水印（如“看剧就来 星帆影视”）以及左侧可能出现的浮水印，保证测算出的上黑边纯净真实！
-    local x_start = math.floor(w * 0.45)
-    local x_end = math.floor(w * 0.95)
-    local x_step = 8
-
-    -- 扫描顶部黑边 (向下探测至画面 45% 高度)
-    local max_top_scan = math.floor(h * 0.45)
-    local top_y = 0
-    local top_found = false
-    for y = 0, max_top_scan do
-        local active_count = 0
-        local row_offset = y * stride
-        for x = x_start, x_end, x_step do
-            local idx = row_offset + x * 4 + 1
-            local b, g, r = string.byte(data, idx, idx + 2)
-            if b and g and r and (b > thresh or g > thresh or r > thresh) then
-                active_count = active_count + 1
-                if active_count >= 2 then
-                    top_y = y
-                    top_found = true
-                    break
-                end
-            end
-        end
-        if top_found then break end
-    end
-
-    -- 扫描底部黑边 (从底部向上探测至画面 55% 高度，限定在右侧 [0.70 * w .. 0.95 * w] 彻底避开居中字幕)
-    local b_x_start = math.floor(w * 0.70)
-    local b_x_end = math.floor(w * 0.95)
-    local min_bottom_scan = math.floor(h * 0.55)
-    local bottom_y = h - 1
-    local bottom_found = false
-    for y = h - 1, min_bottom_scan, -1 do
-        local active_count = 0
-        local row_offset = y * stride
-        for x = b_x_start, b_x_end, x_step do
-            local idx = row_offset + x * 4 + 1
-            local b, g, r = string.byte(data, idx, idx + 2)
-            if b and g and r and (b > thresh or g > thresh or r > thresh) then
-                active_count = active_count + 1
-                if active_count >= 2 then
-                    bottom_y = y
-                    bottom_found = true
-                    break
-                end
-            end
-        end
-        if bottom_found then break end
-    end
-
-    -- 2. 左右黑边检测 (Pillarbox/4:3/3:2)：在垂直 [0.15 * h .. 0.88 * h] 高度区域进行横向探测
-    -- 避开左上角台标，同时覆盖上下半场亮区，防止局部树影/暗景导致单侧漏检
+    -- 1. 先探测左右黑边 (Pillarbox/4:3/3:2)：在垂直 [0.15 * h .. 0.88 * h] 高度区域进行横向探测
+    -- 避开左上角台标，同时覆盖上下半场亮区，防止局部树影/暗景导致单侧漏检，并确定有效画面的水平边界 [content_left .. content_right]
     local y_mid_start = math.floor(h * 0.15)
     local y_mid_end = math.floor(h * 0.88)
     local y_step = 4
@@ -208,6 +156,64 @@ local function scan_raw_frame(frame, threshold)
             end
         end
         if right_found then break end
+    end
+
+    -- 2. 上下黑边精准检测：仅截取有效画面右侧边缘部分区域 [80% .. 98%] 送入垂直扫描
+    -- 彻底避开左上角及横跨中部的长条形影视Logo水印（通常延伸至 70%~75% 宽度）以及底部居中长字幕的干扰
+    local content_left = (left_found and right_found and right_x > left_x + 64) and left_x or 0
+    local content_right = (left_found and right_found and right_x > left_x + 64) and right_x or (w - 1)
+    local content_w = math.max(16, content_right - content_left + 1)
+
+    local tb_x_start = content_left + math.floor(content_w * 0.80)
+    local tb_x_end = content_left + math.floor(content_w * 0.98)
+    if tb_x_end <= tb_x_start then
+        tb_x_start = math.floor(w * 0.80)
+        tb_x_end = math.max(tb_x_start + 1, math.floor(w * 0.98))
+    end
+    local tb_x_step = math.max(2, math.floor((tb_x_end - tb_x_start) / 24))
+
+    -- 扫描顶部黑边 (向下探测至画面 45% 高度，仅采样右侧边缘 [80% .. 98%] 区域)
+    local max_top_scan = math.floor(h * 0.45)
+    local top_y = 0
+    local top_found = false
+    for y = 0, max_top_scan do
+        local active_count = 0
+        local row_offset = y * stride
+        for x = tb_x_start, tb_x_end, tb_x_step do
+            local idx = row_offset + x * 4 + 1
+            local b, g, r = string.byte(data, idx, idx + 2)
+            if b and g and r and (b > thresh or g > thresh or r > thresh) then
+                active_count = active_count + 1
+                if active_count >= 2 then
+                    top_y = y
+                    top_found = true
+                    break
+                end
+            end
+        end
+        if top_found then break end
+    end
+
+    -- 扫描底部黑边 (从底部向上探测至画面 55% 高度，同样仅采样右侧边缘 [80% .. 98%] 区域)
+    local min_bottom_scan = math.floor(h * 0.55)
+    local bottom_y = h - 1
+    local bottom_found = false
+    for y = h - 1, min_bottom_scan, -1 do
+        local active_count = 0
+        local row_offset = y * stride
+        for x = tb_x_start, tb_x_end, tb_x_step do
+            local idx = row_offset + x * 4 + 1
+            local b, g, r = string.byte(data, idx, idx + 2)
+            if b and g and r and (b > thresh or g > thresh or r > thresh) then
+                active_count = active_count + 1
+                if active_count >= 2 then
+                    bottom_y = y
+                    bottom_found = true
+                    break
+                end
+            end
+        end
+        if bottom_found then break end
     end
 
     if not top_found then top_y = max_top_scan end
@@ -472,7 +478,14 @@ local function sample_pass_1()
     end
 
     local frame1 = mp.command_native({"screenshot-raw", "video"})
-    if not frame1 or frame1.w ~= source_w or frame1.h ~= source_h then
+    local vf_empty = #(mp.get_property_native("vf") or {}) == 0
+    local dw = tonumber(mp.get_property_native("dwidth")) or 0
+    local dh = tonumber(mp.get_property_native("dheight")) or 0
+    local size_ok = frame1 and (
+        (frame1.w == source_w and frame1.h == source_h) or
+        (vf_empty and dw > 0 and dh > 0 and math.abs(frame1.w - dw) <= 2 and math.abs(frame1.h - dh) <= 2)
+    )
+    if not frame1 or (not size_ok and sampling_retries < 4) then
         frame1 = nil
         sampling_retries = sampling_retries + 1
         if sampling_retries <= 12 then

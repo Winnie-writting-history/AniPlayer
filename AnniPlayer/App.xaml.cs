@@ -43,7 +43,6 @@ namespace AnniPlayer
 
         protected override void OnStartup(StartupEventArgs e)
         {
-            try { File.WriteAllText(@"E:\Winnie-history\Anni player\perf_app_startup.txt", string.Join(" | ", Environment.GetCommandLineArgs())); } catch {}
             WasShiftHeldOnLaunch = CheckShiftState();
 
             StartArgs = e.Args;

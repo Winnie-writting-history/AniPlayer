@@ -87,9 +87,16 @@
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
                             <Border BorderBrush="#15FFFFFF" BorderThickness="0,0,0,1">
-                                <StackPanel Orientation="Horizontal" Margin="10,8">
-                                    <TextBlock x:Name="txtSelectedPlaylist" Text="{Binding [LibraryNoSelection], Source={x:Static i18n:I18nService.Instance}}" Foreground="{DynamicResource ThemeAccentBrush}" FontWeight="Bold"/>
-                                </StackPanel>
+                                <Grid Margin="10,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="txtSelectedPlaylist" Text="{Binding [LibraryNoSelection], Source={x:Static i18n:I18nService.Instance}}" Foreground="{DynamicResource ThemeAccentBrush}" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <Button x:Name="btnCleanInvalid" Grid.Column="1" Content="{Binding [LibraryBtnCleanInvalid], Source={x:Static i18n:I18nService.Instance}}" ToolTip="{Binding [LibraryTooltipCleanInvalid], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" FontSize="12" Padding="10,4" Margin="10,0,0,0" Click="BtnCleanInvalid_Click">
+                                        <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="{DynamicResource ThemeButtonCornerRadius}"/></Style></Button.Resources>
+                                    </Button>
+                                </Grid>
                             </Border>
                             <ListBox x:Name="lbFiles" Grid.Row="1" Background="Transparent" BorderThickness="0"
                                      Foreground="{DynamicResource ThemeTextBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -107,11 +114,56 @@
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <!-- Media Type Icon (matches file name font color) -->
-                                            <TextBlock Text="{Binding TypeIcon}" FontFamily="Segoe MDL2 Assets" FontSize="13"
-                                                       Foreground="{DynamicResource ThemeTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <!-- Thumbnail Preview / Missing Placeholder -->
+                                            <Border Width="64" Height="36" CornerRadius="4" ClipToBounds="True" Margin="0,0,10,0"
+                                                    BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="1"
+                                                    Loaded="ThumbHost_Loaded" Unloaded="ThumbHost_Unloaded" DataContextChanged="ThumbHost_DataContextChanged"
+                                                    MouseEnter="ThumbHost_MouseEnter" MouseLeave="ThumbHost_MouseLeave">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="#26000000"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                                <Setter Property="Background" Value="#28FF4444"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <Grid>
+                                                    <TextBlock FontFamily="Segoe MDL2 Assets" FontSize="16"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Text" Value="{Binding TypeIcon}"/>
+                                                                <Setter Property="Foreground" Value="{DynamicResource ThemeTextBrush}"/>
+                                                                <Setter Property="Opacity" Value="0.75"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                                        <Setter Property="Text" Value="&#xE783;"/>
+                                                                        <Setter Property="Foreground" Value="#FFFF6B6B"/>
+                                                                        <Setter Property="Opacity" Value="0.95"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill"
+                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                </Grid>
+                                            </Border>
                                             <!-- File Name -->
-                                            <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ThemeTextBrush}" VerticalAlignment="Center" ToolTip="{Binding Path}"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource ThemeTextBrush}" VerticalAlignment="Center" ToolTip="{Binding Path}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Opacity" Value="1.0"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsMissing}" Value="True">
+                                                                <Setter Property="Opacity" Value="0.55"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                             <!-- File Size -->
                                             <TextBlock Grid.Column="2" Text="{Binding SizeDisplay}" Foreground="{DynamicResource ThemeTextBrush}" Opacity="0.65" FontSize="11" VerticalAlignment="Center" Margin="10,0,10,0"/>
                                             <!-- Delete Button -->
@@ -124,7 +176,7 @@
                                 </ListBox.ItemTemplate>
                                 <ListBox.ItemContainerStyle>
                                     <Style TargetType="ListBoxItem">
-                                        <Setter Property="Padding" Value="10,6"/>
+                                        <Setter Property="Padding" Value="8,5"/>
                                         <Setter Property="Template">
                                             <Setter.Value>
                                                 <ControlTemplate TargetType="ListBoxItem">
@@ -239,6 +291,9 @@
                             <Button x:Name="btnAddFolder" Content="{Binding [LibraryBtnAddFolder], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="16,8" Margin="10,0,0,0" Click="BtnAddFolder_Click">
                                 <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="16"/></Style></Button.Resources>
                             </Button>
+                            <Button x:Name="btnCleanInvalidEdit" Content="{Binding [LibraryBtnCleanInvalid], Source={x:Static i18n:I18nService.Instance}}" ToolTip="{Binding [LibraryTooltipCleanInvalidEdit], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="16,8" Margin="10,0,0,0" Click="BtnCleanInvalidEdit_Click">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="16"/></Style></Button.Resources>
+                            </Button>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                             <Button x:Name="btnCancelEdit" Content="{Binding [LibraryBtnCancel], Source={x:Static i18n:I18nService.Instance}}" Background="Transparent" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="16,8" Margin="0,0,10,0" Click="BtnCancelEdit_Click">
@@ -292,5 +347,25 @@
 
             </Grid>
         </Border>
+        <Popup x:Name="popupThumbPreview" AllowsTransparency="True" Placement="Right" HorizontalOffset="-2"
+               StaysOpen="True" PopupAnimation="Fade" IsHitTestVisible="False">
+            <Border Margin="12" IsHitTestVisible="False">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="14" ShadowDepth="3" Opacity="0.55" Color="Black"/>
+                </Border.Effect>
+                <Grid>
+                    <Border x:Name="maskThumbPreview" Background="Black" CornerRadius="8"/>
+                    <Image x:Name="imgThumbPreview" MaxWidth="480" MaxHeight="360" Stretch="Uniform"
+                           RenderOptions.BitmapScalingMode="HighQuality">
+                        <Image.OpacityMask>
+                            <VisualBrush Visual="{Binding ElementName=maskThumbPreview}"/>
+                        </Image.OpacityMask>
+                    </Image>
+                    <Border CornerRadius="8" BorderBrush="{DynamicResource ThemeBorderBrush}"
+                            BorderThickness="{DynamicResource ThemeBorderThickness}"
+                            Background="Transparent" IsHitTestVisible="False"/>
+                </Grid>
+            </Border>
+        </Popup>
     </Grid>
 </UserControl>

@@ -792,12 +792,25 @@ namespace AnniPlayer.Services
             Save();
         }
 
+        private static readonly JsonSerializerOptions _jsonWriteOptions = new JsonSerializerOptions { WriteIndented = true };
+        private readonly object _saveFileLock = new object();
+
         private void Save()
+        {
+            SaveSnapshot(Items.ToList());
+        }
+
+        private void SaveSnapshot(List<PlaylistItem> snapshot)
         {
             try
             {
-                string json = JsonSerializer.Serialize(Items, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(_playlistFile, json);
+                string json = JsonSerializer.Serialize(snapshot, _jsonWriteOptions);
+                lock (_saveFileLock)
+                {
+                    string tempPath = _playlistFile + ".tmp";
+                    File.WriteAllText(tempPath, json, System.Text.Encoding.UTF8);
+                    File.Move(tempPath, _playlistFile, overwrite: true);
+                }
             }
             catch (Exception) { }
         }
@@ -903,7 +916,8 @@ namespace AnniPlayer.Services
 
                 if (!ct.IsCancellationRequested)
                 {
-                    await Task.Run(() => Save());
+                    var snapshot = Items.ToList();
+                    await Task.Run(() => SaveSnapshot(snapshot));
                 }
             }
         }
@@ -923,12 +937,77 @@ namespace AnniPlayer.Services
             SaveLibrary();
         }
 
+        public static bool IsMediaEntryValid(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return false;
+            if (IsNetworkUrl(path)) return true;
+            try
+            {
+                return File.Exists(path);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static Dictionary<string, HashSet<string>> FindInvalidLibraryEntries(IReadOnlyDictionary<string, List<string>> snapshot)
+        {
+            var invalidByPlaylist = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+            foreach (var kvp in snapshot)
+            {
+                var invalidSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var entry in kvp.Value)
+                {
+                    if (!IsMediaEntryValid(entry))
+                    {
+                        invalidSet.Add(entry ?? string.Empty);
+                    }
+                }
+                if (invalidSet.Count > 0)
+                {
+                    invalidByPlaylist[kvp.Key] = invalidSet;
+                }
+            }
+            return invalidByPlaylist;
+        }
+
+        public (int removedCount, int updatedPlaylists) RemoveInvalidEntriesByMap(IReadOnlyDictionary<string, HashSet<string>> invalidByPlaylist)
+        {
+            int removedCount = 0;
+            int updatedPlaylists = 0;
+
+            foreach (var kvp in invalidByPlaylist)
+            {
+                if (!SavedPlaylists.TryGetValue(kvp.Key, out var files) || files.Count == 0) continue;
+
+                int removedInList = files.RemoveAll(entry => kvp.Value.Contains(entry ?? string.Empty));
+                if (removedInList > 0)
+                {
+                    removedCount += removedInList;
+                    updatedPlaylists++;
+                }
+            }
+
+            if (removedCount > 0)
+            {
+                SaveLibrary();
+            }
+
+            return (removedCount, updatedPlaylists);
+        }
+
         public void SaveLibrary()
         {
             try
             {
-                string json = JsonSerializer.Serialize(SavedPlaylists, new JsonSerializerOptions { WriteIndented = true });
-                File.WriteAllText(_libraryFile, json);
+                string json = JsonSerializer.Serialize(SavedPlaylists, _jsonWriteOptions);
+                lock (_saveFileLock)
+                {
+                    string tempPath = _libraryFile + ".tmp";
+                    File.WriteAllText(tempPath, json, System.Text.Encoding.UTF8);
+                    File.Move(tempPath, _libraryFile, overwrite: true);
+                }
             }
             catch (Exception) { }
         }
