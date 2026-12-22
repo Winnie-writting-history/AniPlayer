@@ -78,6 +78,7 @@ namespace AnniPlayer
         private int _detectedRawCropY = 0;
         private string _cachedCropFilePath = "";
         private bool _cropDetectionDoneForCurrentFile = false;
+        private string _lastWindowFitCropKey = "";
         private bool _isAutoCropDetecting = false;
         private System.Windows.Threading.DispatcherTimer? _autoCropDetectPollTimer;
         private int _autoCropPollCount = 0;
@@ -174,7 +175,8 @@ namespace AnniPlayer
             {
                 double targetH = targetSize.Height > 0 ? targetSize.Height : ActualHeight;
                 // Extend 3px bleed past the bottom of the screen to eliminate any 1px gap from DPI/subpixel rounding
-                double y = Math.Max(0, targetH - 115);
+                double barH = (fsBottomBar != null && !double.IsNaN(fsBottomBar.Height) && fsBottomBar.Height > 0) ? fsBottomBar.Height : 68.0;
+                double y = Math.Max(0, targetH - (barH - 3.0));
                 return new[]
                 {
                     new System.Windows.Controls.Primitives.CustomPopupPlacement(
@@ -250,6 +252,14 @@ namespace AnniPlayer
             _lastMousePos = System.Windows.Forms.Cursor.Position;
             
             // Stream Download Service Event Wiring
+            StreamDownloadService.Instance.Resumed += (savePath, pct) =>
+            {
+                _ = Dispatcher.BeginInvoke(() =>
+                {
+                    string fName = Path.GetFileName(savePath);
+                    ShowOsd(string.Format(I18nService.Instance["OsdStreamResuming"], fName, pct));
+                });
+            };
             StreamDownloadService.Instance.Started += (savePath) =>
             {
                 _ = Dispatcher.BeginInvoke(() =>
@@ -304,12 +314,12 @@ namespace AnniPlayer
             else
             {
                 ApplyButtonSizes(42, 24, 54, 30);
-                controlBar.Height = 105;
+                controlBar.Height = 68;
                 txtTime.FontSize = 18;
                 txtTime.FontWeight = FontWeights.Bold;
                 txtClock.FontSize = 18;
                 txtClock.FontWeight = FontWeights.Bold;
-                if (gridControlBarButtons != null) gridControlBarButtons.Margin = new Thickness(12, -4, 12, 2);
+                if (gridControlBarButtons != null) gridControlBarButtons.Margin = new Thickness(12, 0, 12, 0);
                 if (btnPip != null) btnPip.Margin = new Thickness(0, 0, 10, 0);
                 if (btnTracks != null) btnTracks.Margin = new Thickness(0, 0, 16, 0);
                 if (panelMuteContainer != null) panelMuteContainer.Margin = new Thickness(0, 0, 16, 0);
@@ -811,7 +821,7 @@ namespace AnniPlayer
                     
                     int w = rect.Right - rect.Left;
                     int h = rect.Bottom - rect.Top;
-                    double nonVideoH = _isPipMode ? 46.0 : ((rowTitle?.ActualHeight ?? 40) + (rowControls?.ActualHeight ?? 105));
+                    double nonVideoH = _isPipMode ? 46.0 : ((rowTitle?.ActualHeight ?? 40) + (rowControls?.ActualHeight ?? 68));
                     if (nonVideoH <= 0) nonVideoH = _isPipMode ? 46.0 : 145.0;
 
                     double minW = _isPipMode ? 260.0 : 480.0;
@@ -1009,6 +1019,15 @@ namespace AnniPlayer
                 CloseLibraryOverlay();
                 UpdateSortMenuUI(PlaylistSortOption.NameAscending);
                 _ = PlaylistManager.Instance.LoadPlaylistAsync(playlistName, null, onPlayTarget: (targetPath) =>
+                {
+                    PlayFile(targetPath);
+                });
+            };
+            overlayLibrary.PlayMultipleRequested += (s, playlistNames) =>
+            {
+                CloseLibraryOverlay();
+                UpdateSortMenuUI(PlaylistSortOption.NameAscending);
+                _ = PlaylistManager.Instance.LoadPlaylistsAsync(playlistNames, onPlayTarget: (targetPath) =>
                 {
                     PlayFile(targetPath);
                 });
@@ -1319,6 +1338,10 @@ namespace AnniPlayer
             this.SizeChanged += (s, e) => UpdatePopupPlacements();
             this.StateChanged += (s, e) =>
             {
+                if (this.WindowState == WindowState.Minimized && popupIdleHint != null && popupIdleHint.IsOpen)
+                {
+                    popupIdleHint.IsOpen = false;
+                }
                 if (this.WindowState == WindowState.Minimized)
                 {
                     if (popupOsd != null && popupOsd.IsOpen)
@@ -1332,6 +1355,11 @@ namespace AnniPlayer
             {
                 _isWindowActive = false;
                 _lastActivatedByClickTick = 0;
+                if (!IsCurrentAppActive() && !SettingsService.Instance.Config.AlwaysOnTop && !_isPipMode &&
+                    popupIdleHint != null && popupIdleHint.IsOpen)
+                {
+                    popupIdleHint.IsOpen = false;
+                }
                 _ignoreNextPlayPauseClick = false;
                 if (popupOsd != null && popupOsd.IsOpen)
                 {
@@ -1349,6 +1377,10 @@ namespace AnniPlayer
                     }
                 }
                 _isWindowActive = true;
+                if (_isSkinIdleVideoPlaying)
+                {
+                    UpdateIdleHintOverlay();
+                }
                 if (_isNetworkBuffering && !string.IsNullOrEmpty(_cachedBufferingText))
                 {
                     ShowBufferingOsd(_cachedBufferingText);
@@ -1627,7 +1659,7 @@ namespace AnniPlayer
             {
                 var da = new DoubleAnimation
                 {
-                    To = 125,
+                    To = 74,
                     Duration = TimeSpan.FromMilliseconds(300),
                     EasingFunction = new QuarticEase { EasingMode = EasingMode.EaseIn }
                 };
@@ -1657,7 +1689,7 @@ namespace AnniPlayer
             if (transBottomBar == null || popupBottom == null) return;
             _isBottomBarOpen = open;
             transBottomBar.BeginAnimation(TranslateTransform.YProperty, null);
-            transBottomBar.Y = open ? 0 : 125;
+            transBottomBar.Y = open ? 0 : 74;
             popupBottom.IsOpen = open;
             if (open) UpdatePopupPlacements();
         }
@@ -2262,7 +2294,7 @@ namespace AnniPlayer
                     }
                     else
                     {
-                        StreamDownloadService.Instance.StopDownload();
+                        StreamDownloadService.Instance.StopDownload(deletePartialFiles: false, waitTimeoutMs: 500);
                     }
 
                     // Reset explicit one-time download trigger
@@ -2383,13 +2415,16 @@ namespace AnniPlayer
                     _isAutoCropDetecting = false;
                     _autoCropPollCount = 0;
                     _hasValidDetectedCrop = false;
+                    _lastWindowFitCropKey = "";
                     _detectedRawCropW = 0;
                     _detectedRawCropH = 0;
                     _detectedRawCropX = 0;
                     _detectedRawCropY = 0;
                     _cachedCropFilePath = "";
+                _lastWindowFitCropKey = "";
                     _cropDetectionDoneForCurrentFile = false;
                     _cachedSmartFillNativeCrop = "";
+                    _lastWindowFitCropKey = "";
                     MpvNative.mpv_command_string(_mpv, "set user-data/crop-ready false");
                     MpvNative.mpv_command_string(_mpv, "set user-data/crop-w 0");
                     MpvNative.mpv_command_string(_mpv, "set user-data/crop-h 0");
@@ -2398,6 +2433,7 @@ namespace AnniPlayer
                     MpvNative.mpv_command_string(_mpv, "set user-data/anni-crop-rect \"\"");
                     MpvNative.mpv_command_string(_mpv, "set user-data/anni-crop-raw \"\"");
                     _activeAutoCropToken = "";
+                _lastWindowFitCropKey = "";
                     MpvNative.mpv_command_string(_mpv, "set user-data/anni-autocrop-token \"\"");
                     MpvNative.mpv_command_string(_mpv, "set user-data/anni-autocrop-status \"idle\"");
 
@@ -2493,7 +2529,7 @@ namespace AnniPlayer
             if (_mpv == IntPtr.Zero) return;
             
             // Update Clock
-            string clock = DateTime.Now.ToString("HH:mm:ss");
+            string clock = "🕒 " + DateTime.Now.ToString("HH:mm:ss");
             if (txtClock.Text != clock)
             {
                 txtClock.Text = clock;
@@ -2560,6 +2596,7 @@ namespace AnniPlayer
                     _pendingResumePosition = 0.0;
                     _cropDetectionDoneForCurrentFile = false;
                     _hasValidDetectedCrop = false;
+                    _lastWindowFitCropKey = "";
                     if (_videoSizeSet && _autoCropMode != "none" && !_isCurrentImage && !PlaylistManager.IsAudioFile(_currentPlayingFilePath))
                     {
                         EnsureAutoCropDetectionRunning(forceRestart: true);
@@ -2621,7 +2658,7 @@ namespace AnniPlayer
                     else if (!_isFullscreen && WindowState == WindowState.Normal)
                     {
                         double chromeH = (rowTitle?.ActualHeight > 0 ? rowTitle.ActualHeight : 40) + 
-                                         (rowControls?.ActualHeight > 0 ? rowControls.ActualHeight : 105);
+                                         (rowControls?.ActualHeight > 0 ? rowControls.ActualHeight : 68);
                         var workArea = SystemParameters.WorkArea;
                         double maxW = workArea.Width * 0.85;
                         double maxH = workArea.Height - 40;
@@ -4135,7 +4172,7 @@ namespace AnniPlayer
                 double ratio = GetTargetAspectRatio();
                 if (ratio > 0)
                 {
-                    double nonVideoH = (rowTitle?.ActualHeight ?? 40) + (rowControls?.ActualHeight ?? 105);
+                    double nonVideoH = (rowTitle?.ActualHeight ?? 40) + (rowControls?.ActualHeight ?? 68);
                     if (nonVideoH <= 0) nonVideoH = 145.0;
                     double newH = Math.Round((this.Width / ratio) + nonVideoH);
                     this.Height = newH;
@@ -5262,8 +5299,10 @@ namespace AnniPlayer
                 _detectedRawCropX = 0;
                 _detectedRawCropY = 0;
                 _cachedCropFilePath = "";
+                _lastWindowFitCropKey = "";
                 _cropDetectionDoneForCurrentFile = false;
                 _activeAutoCropToken = "";
+                _lastWindowFitCropKey = "";
                 MpvNative.mpv_command_string(_mpv, "script-message anni-autocrop-clear");
             }
             else
@@ -5646,6 +5685,8 @@ namespace AnniPlayer
                 MpvSetPropertyString("mute", _isMuted ? "yes" : "no");
 
                 // Loop configuration: infinite playlist loop
+                double slideInterval = (theme?.IdleSlideshowIntervalSec is double sec && sec >= 1.0 && sec <= 300.0) ? sec : 5.0;
+                MpvSetPropertyString("image-display-duration", idleVideos.Count == 1 ? "inf" : slideInterval.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 MpvSetPropertyString("loop-playlist", "inf");
                 MpvSetPropertyString("loop-file", idleVideos.Count == 1 ? "inf" : "no");
 
@@ -5688,6 +5729,7 @@ namespace AnniPlayer
                         MpvSetPropertyString("speed", "1.0");
                         MpvSetPropertyString("loop-file", "no");
                         MpvSetPropertyString("loop-playlist", "no");
+                        MpvSetPropertyString("image-display-duration", "inf");
                         MpvSetPropertyString("panscan", "0.0");
                         ApplyBaseBrightness();
                     }
@@ -5743,6 +5785,8 @@ namespace AnniPlayer
             // Only show WPF floating hint overlay when Skin Idle Video is actively playing AND no modal dialog is open!
             // For built-in themes and static skins, VideoPanel_Paint handles the drawing natively in GDI+.
             if (_hasMedia || !string.IsNullOrEmpty(_currentPlayingFilePath) || !_isSkinIdleVideoPlaying ||
+                this.WindowState == WindowState.Minimized || !this.IsVisible ||
+                (!_isWindowActive && !IsCurrentAppActive() && !SettingsService.Instance.Config.AlwaysOnTop && !_isPipMode) ||
                 (popupSettings != null && popupSettings.IsOpen) ||
                 (popupLibrary != null && popupLibrary.IsOpen) ||
                 (popupOpenUrl != null && popupOpenUrl.IsOpen) ||
@@ -5829,6 +5873,7 @@ namespace AnniPlayer
             if (!popupIdleHint.IsOpen)
             {
                 popupIdleHint.IsOpen = true;
+                EnsurePopupZOrder(popupIdleHint);
             }
             else
             {
@@ -5836,6 +5881,7 @@ namespace AnniPlayer
                 double offset = popupIdleHint.HorizontalOffset;
                 popupIdleHint.HorizontalOffset = offset + 0.0001;
                 popupIdleHint.HorizontalOffset = offset;
+                EnsurePopupZOrder(popupIdleHint);
             }
         }
 
@@ -6030,6 +6076,7 @@ namespace AnniPlayer
                 _detectedRawCropX = 0;
                 _detectedRawCropY = 0;
                 _cachedCropFilePath = "";
+                _lastWindowFitCropKey = "";
             }
             else
             {
@@ -6154,6 +6201,14 @@ namespace AnniPlayer
             return effective;
         }
 
+        private string GetCurrentWindowFitCropKey()
+        {
+            string cropPart = (_autoCropMode != "none" && _hasValidDetectedCrop)
+                ? $"{_autoCropMode}:{_detectedRawCropW}x{_detectedRawCropH}+{_detectedRawCropX}+{_detectedRawCropY}"
+                : "none";
+            return $"{_currentPlayingFilePath}|{_currentAspectRatio}|{cropPart}";
+        }
+
         private void FitWindowToEffectiveAspectRatio()
         {
             if (_isSkinIdleVideoPlaying || _isCurrentImage ||
@@ -6210,6 +6265,7 @@ namespace AnniPlayer
 
             if (Math.Abs(targetW - curW) < 2 && Math.Abs(targetH - curH) < 2)
             {
+                _lastWindowFitCropKey = GetCurrentWindowFitCropKey();
                 return;
             }
 
@@ -6229,9 +6285,11 @@ namespace AnniPlayer
             this.Left = newLeft;
             this.Top = newTop;
 
+            _lastWindowFitCropKey = GetCurrentWindowFitCropKey();
             UpdateResponsiveControlBar(targetW);
             _cachedSmartFillGridW = -1;
             _cachedSmartFillGridH = -1;
+            Dispatcher.InvokeAsync(() => UpdateSmartFill(), System.Windows.Threading.DispatcherPriority.Loaded);
         }
 
         private void UpdateSmartFill()
@@ -6345,6 +6403,15 @@ namespace AnniPlayer
                 }
 
                 // Short-circuit cache check: If container dimensions, video modes, and crop haven't changed, skip redundant work
+                if (isCropped && !_isFullscreen && WindowState == WindowState.Normal && !_isDraggingSize && _currentAspectRatio == "default" &&
+                    GetCurrentWindowFitCropKey() != _lastWindowFitCropKey)
+                {
+                    FitWindowToEffectiveAspectRatio();
+                    if (_cachedSmartFillGridW == -1)
+                    {
+                        return;
+                    }
+                }
                 if (pw == _cachedSmartFillGridW && ph == _cachedSmartFillGridH &&
                     rawW == _cachedSmartFillRawW && rawH == _cachedSmartFillRawH &&
                     effectiveSmartFill == _cachedSmartFillEnabled &&
@@ -6954,7 +7021,7 @@ namespace AnniPlayer
                 targetW = Math.Min(dw, workArea.Width * 0.65);
                 targetW = Math.Max(760, Math.Min(1152, targetW));
             }
-            double nonVideoH = (rowTitle?.ActualHeight ?? 40) + (rowControls?.ActualHeight ?? 105);
+            double nonVideoH = (rowTitle?.ActualHeight ?? 40) + (rowControls?.ActualHeight ?? 68);
             if (nonVideoH <= 0) nonVideoH = 145.0;
 
             double targetH = Math.Round((targetW / ratio) + nonVideoH);
@@ -8544,7 +8611,12 @@ namespace AnniPlayer
             if (currentCombo == "Ctrl+V")
             {
                 // Ignore direct clipboard paste when media is loaded (playing or paused)
-                if (!string.IsNullOrEmpty(_currentPlayingFilePath) || _hasMedia || (_mpv != IntPtr.Zero && MpvGet("idle-active") != "yes"))
+                if ((popupSettings != null && popupSettings.IsOpen) ||
+                    (popupLibrary != null && popupLibrary.IsOpen) ||
+                    (popupOpenUrl != null && popupOpenUrl.IsOpen) ||
+                    (popupSponsor != null && popupSponsor.IsOpen) ||
+                    !string.IsNullOrEmpty(_currentPlayingFilePath) || _hasMedia ||
+                    (!_isSkinIdleVideoPlaying && _mpv != IntPtr.Zero && MpvGet("idle-active") != "yes"))
                 {
                     return false;
                 }
@@ -8635,7 +8707,7 @@ namespace AnniPlayer
             _smartFillDebounceTimer?.Stop();
             _corruptAutoNextTimer?.Stop();
             _cmdQueueTimer?.Stop();
-            StreamDownloadService.Instance.StopDownload();
+            StreamDownloadService.Instance.StopDownload(deletePartialFiles: false, waitTimeoutMs: 1500);
             StopVinylDiscAnimation();
             if (_mpvBgm != IntPtr.Zero)
             {
@@ -9395,7 +9467,7 @@ namespace AnniPlayer
                     bool isInsideWindowBounds = (pt.Y >= 0 && pt.Y <= this.ActualHeight && pt.X >= 0 && pt.X <= this.ActualWidth);
 
                     double topTitleH = _isFullscreen ? 40.0 : ((rowTitle?.ActualHeight > 0) ? rowTitle.ActualHeight : 40.0);
-                    double bottomControlsH = _isFullscreen ? 105.0 : ((rowControls?.ActualHeight > 0) ? rowControls.ActualHeight : 105.0);
+                    double bottomControlsH = _isFullscreen ? 68.0 : ((rowControls?.ActualHeight > 0) ? rowControls.ActualHeight : 68.0);
                     bool isInsideVideoArea = isInsideWindowBounds && (pt.Y >= topTitleH && pt.Y <= (this.ActualHeight - bottomControlsH));
 
                     if (isInsideVideoArea && pt.X >= this.ActualWidth - 80)
@@ -9693,6 +9765,7 @@ namespace AnniPlayer
             SetButtonTooltip(btnSmartFill, i18n["TooltipSmartFill"], hk.SmartFill);
             SetButtonTooltip(btnAutoCrop, i18n["TooltipAutoCrop"], hk.AutoCrop);
             SetButtonTooltip(btnMute, i18n["TooltipMute"], hk.ToggleMute);
+            SetButtonTooltip(btnBrightnessReset, i18n["TooltipBrightnessReset"], hk.BrightnessReset);
             SetButtonTooltip(btnFullscreen, i18n["TooltipFullscreen"], hk.ToggleFullscreen);
 
             // Fullscreen controls
@@ -9706,6 +9779,7 @@ namespace AnniPlayer
             SetButtonTooltip(btnSmartFillFS, i18n["TooltipSmartFill"], hk.SmartFill);
             SetButtonTooltip(btnAutoCropFS, i18n["TooltipAutoCrop"], hk.AutoCrop);
             SetButtonTooltip(btnMuteFS, i18n["TooltipMute"], hk.ToggleMute);
+            SetButtonTooltip(btnBrightnessResetFS, i18n["TooltipBrightnessReset"], hk.BrightnessReset);
             SetButtonTooltip(btnFullscreenFS, i18n["TooltipFullscreen"], hk.ToggleFullscreen);
 
             // Sub-menu items for Open buttons
@@ -10222,7 +10296,7 @@ namespace AnniPlayer
                 {
                     popupSideDrawer, popupLibrary, popupSettings, popupOpenUrl,
                     popupTracks, popupSponsor, popupVolume, popupBrightness,
-                    popupVolumeFS, popupBrightnessFS, popupAudioBanner, popupOsd, popupPipClose
+                    popupVolumeFS, popupBrightnessFS, popupAudioBanner, popupOsd, popupPipClose, popupIdleHint
                 };
 
                 IntPtr mainHwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;

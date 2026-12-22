@@ -386,7 +386,7 @@
                                     <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
                                         <RepeatButton.Template>
                                             <ControlTemplate TargetType="RepeatButton">
-                                                <Border Height="4" Background="{DynamicResource ThemeSliderProgressBrush}" CornerRadius="2,0,0,2"/>
+                                                <Border Height="4" Background="{DynamicResource ThemeSliderProgressBrush}" CornerRadius="2"/>
                                             </ControlTemplate>
                                         </RepeatButton.Template>
                                     </RepeatButton>
@@ -642,7 +642,7 @@
                 </Grid>
                 <!-- Right side: window control buttons -->
                 <StackPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal">
-                    <TextBlock x:Name="txtClock" Text="00:00:00" Foreground="{DynamicResource ThemeTextBrush}" FontFamily="Consolas, Segoe UI, Microsoft YaHei, sans-serif" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock x:Name="txtClock" Text="🕒 00:00:00" Foreground="{DynamicResource ThemeTextBrush}" FontFamily="Consolas, Segoe UI Emoji, Segoe UI, Microsoft YaHei, sans-serif" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
                     <Button x:Name="btnMin" Content="&#xE108;" ToolTip="{Binding [TooltipMinimize], Source={x:Static i18n:I18nService.Instance}}" Style="{StaticResource ChromeBtn}" Click="BtnMin_Click"/>
                     <Button x:Name="btnMax" Content="&#xE922;" ToolTip="{Binding [TooltipMaximize], Source={x:Static i18n:I18nService.Instance}}" Style="{StaticResource ChromeBtn}" Click="BtnMax_Click"/>
                     <Button x:Name="btnClose" Content="&#xE10A;" ToolTip="{Binding [TooltipCloseApp], Source={x:Static i18n:I18nService.Instance}}" Style="{StaticResource CloseBtn}" Click="BtnClose_Click"/>
@@ -652,9 +652,9 @@
 
         <!-- Container for Control Bar -->
         <ContentControl x:Name="ccControls" Grid.Row="2">
-            <Grid x:Name="controlBar" Height="105" Background="{DynamicResource ThemeControlBarBrush}" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+            <Grid x:Name="controlBar" Height="68" Background="{DynamicResource ThemeControlBarBrush}" MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
                 <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="18"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <!-- 💎 Skin Texture Background Layer (UniformToFill with Bottom alignment) -->
@@ -672,7 +672,7 @@
                 <!-- 💎 Flare Beam (底部控制栏顶部分割炫光束) -->
                 <Border Height="1.5" VerticalAlignment="Top" Background="{DynamicResource ThemeFlareBeamBrush}" IsHitTestVisible="False" Grid.RowSpan="2"/>
 
-                <Grid Grid.Row="0" Margin="0,-7,0,0">
+                <Grid Grid.Row="0" Margin="0,-8,0,-8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
@@ -688,7 +688,7 @@
                             Visibility="Collapsed" Margin="4,6,8,0"/>
                 </Grid>
 
-                <Grid x:Name="gridControlBarButtons" Grid.Row="1" Margin="12,-4,12,2" VerticalAlignment="Top">
+                <Grid x:Name="gridControlBarButtons" Grid.Row="1" Margin="12,0,12,0" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                         <Button x:Name="btnOpen" Content="{Binding [OpenFile], Source={x:Static i18n:I18nService.Instance}}" ToolTip="{Binding [TooltipOpen], Source={x:Static i18n:I18nService.Instance}}" Style="{StaticResource OpenBtn}" Click="BtnOpen_Click" ContextMenuService.IsEnabled="False" Margin="0,0,16,0">
                             <Button.ContextMenu>
@@ -760,7 +760,7 @@
                         </Grid>
                         
                         <Grid x:Name="panelBrightness" Background="Transparent" Margin="0,0,16,0" MouseEnter="Brightness_MouseEnter" MouseLeave="Brightness_MouseLeave" MouseWheel="Brightness_MouseWheel">
-                            <Button x:Name="btnBrightnessReset" Content="&#xE706;" ToolTip="重置亮度" Style="{StaticResource TransportBtn}" Click="BrightnessReset_Click"/>
+                            <Button x:Name="btnBrightnessReset" Content="&#xE706;" ToolTip="{Binding [TooltipBrightnessReset], Source={x:Static i18n:I18nService.Instance}}" Style="{StaticResource TransportBtn}" Click="BrightnessReset_Click"/>
                             <Popup x:Name="popupBrightness" PlacementTarget="{Binding ElementName=btnBrightnessReset}" Placement="Top" StaysOpen="True" AllowsTransparency="True" VerticalOffset="-4" HorizontalOffset="-1">
                                 <Border Background="{DynamicResource ThemeMenuBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="{DynamicResource ThemeBorderThickness}" CornerRadius="{DynamicResource ThemePanelCornerRadius}" Padding="0,10" Width="44" Height="140" MouseEnter="Brightness_MouseEnter" MouseLeave="Brightness_MouseLeave" MouseWheel="Brightness_MouseWheel">
                                     <Border.Effect>
@@ -815,7 +815,7 @@
                 </Grid>
                 <!-- Right side: window control buttons -->
                 <StackPanel Grid.Column="1" HorizontalAlignment="Right" Orientation="Horizontal">
-                    <TextBlock x:Name="txtClockFS" Text="00:00:00" Foreground="{DynamicResource ThemeTextBrush}" FontFamily="Consolas, Segoe UI, Microsoft YaHei, sans-serif" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
+                    <TextBlock x:Name="txtClockFS" Text="🕒 00:00:00" Foreground="{DynamicResource ThemeTextBrush}" FontFamily="Consolas, Segoe UI Emoji, Segoe UI, Microsoft YaHei, sans-serif" FontSize="16" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,16,0"/>
                     <Button x:Name="btnMinFS" Content="&#xE108;" ToolTip="{Binding [TooltipMinimize], Source={x:Static i18n:I18nService.Instance}}" Style="{StaticResource ChromeBtn}" Click="BtnMin_Click"/>
                     <Button x:Name="btnMaxFS" Content="&#xE922;" ToolTip="{Binding [TooltipMaximize], Source={x:Static i18n:I18nService.Instance}}" Style="{StaticResource ChromeBtn}" Click="BtnMax_Click"/>
                     <Button x:Name="btnCloseFS" Content="&#xE10A;" ToolTip="{Binding [TooltipCloseApp], Source={x:Static i18n:I18nService.Instance}}" Style="{StaticResource CloseBtn}" Click="BtnClose_Click"/>
@@ -826,7 +826,7 @@
         <!-- Idle Hint Popup Overlay (Slogans on top of Idle Video & Master Texture) -->
         <Popup x:Name="popupIdleHint" PlacementTarget="{Binding ElementName=videoGrid}"
                Placement="Center" AllowsTransparency="True" StaysOpen="True" IsHitTestVisible="False"
-               IsOpen="False">
+               Opened="Popup_Opened" IsOpen="False">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20">
                 <TextBlock x:Name="txtIdleHintTitle" Text="将文件 / 文件夹拖入此处"
                            HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,10"
@@ -1046,19 +1046,19 @@
                Placement="Custom"
                Width="{Binding ActualWidth, ElementName=mainGrid}"
                AllowsTransparency="True" StaysOpen="True">
-            <Grid x:Name="fsBottomBar" Height="118" HorizontalAlignment="Stretch" Width="{Binding ActualWidth, ElementName=mainGrid}" Background="{DynamicResource ThemeControlBarBrush}">
+            <Grid x:Name="fsBottomBar" Height="68" HorizontalAlignment="Stretch" Width="{Binding ActualWidth, ElementName=mainGrid}" Background="{DynamicResource ThemeControlBarBrush}">
                  <Grid.RenderTransform>
-                     <TranslateTransform x:Name="transBottomBar" Y="125"/>
+                     <TranslateTransform x:Name="transBottomBar" Y="74"/>
                  </Grid.RenderTransform>
             <Grid.RowDefinitions>
-                <RowDefinition Height="5"/>
-                <RowDefinition Height="30"/>
-                <RowDefinition Height="*"/>
+                <RowDefinition Height="0"/>
                 <RowDefinition Height="18"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="0"/>
             </Grid.RowDefinitions>
             <Border Background="{DynamicResource ThemeControlBarImageBrush}" IsHitTestVisible="False" Grid.RowSpan="4"/>
-            <Border Height="1" VerticalAlignment="Top" Background="{DynamicResource ThemeBorderBrush}" IsHitTestVisible="False" Grid.RowSpan="4"/>
-            <Grid Grid.Row="1" Margin="20,-5,28,0">
+            <Border Height="1.5" VerticalAlignment="Top" Background="{DynamicResource ThemeFlareBeamBrush}" IsHitTestVisible="False" Grid.RowSpan="4"/>
+            <Grid Grid.Row="1" Margin="20,-8,28,-8">
                 <Slider x:Name="sliderTimelineFS" Style="{StaticResource TimelineSlider}"
                         PreviewMouseDown="Timeline_PreviewMouseDown"
                         PreviewMouseUp="Timeline_PreviewMouseUp" ValueChanged="Timeline_ValueChanged"/>
@@ -1135,7 +1135,7 @@
                     </Grid>
                     
                     <Grid x:Name="panelBrightnessFS" Background="Transparent" Margin="0,0,16,0" MouseEnter="BrightnessFS_MouseEnter" MouseLeave="BrightnessFS_MouseLeave" MouseWheel="Brightness_MouseWheel">
-                        <Button x:Name="btnBrightnessResetFS" Content="&#xE706;" ToolTip="重置亮度" Style="{StaticResource TransportBtn}" Click="BrightnessReset_Click"/>
+                        <Button x:Name="btnBrightnessResetFS" Content="&#xE706;" ToolTip="{Binding [TooltipBrightnessReset], Source={x:Static i18n:I18nService.Instance}}" Style="{StaticResource TransportBtn}" Click="BrightnessReset_Click"/>
                         <Popup x:Name="popupBrightnessFS" PlacementTarget="{Binding ElementName=btnBrightnessResetFS}" Placement="Top" StaysOpen="True" AllowsTransparency="True" VerticalOffset="-4" HorizontalOffset="-1">
                             <Border Background="{DynamicResource ThemeMenuBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="{DynamicResource ThemeBorderThickness}" CornerRadius="{DynamicResource ThemePanelCornerRadius}" Padding="0,10" Width="44" Height="140" MouseEnter="BrightnessFS_MouseEnter" MouseLeave="BrightnessFS_MouseLeave" MouseWheel="Brightness_MouseWheel">
                                 <Border.Effect>

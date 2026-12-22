@@ -15,6 +15,12 @@ using AnniPlayer.Services;
 
 namespace AnniPlayer.Views
 {
+    public sealed class PlaylistSummaryItem
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Display { get; set; } = string.Empty;
+    }
+
     public class MergeItem
     {
         public string Name { get; set; } = string.Empty;
@@ -215,6 +221,7 @@ namespace AnniPlayer.Views
     {
         public event EventHandler? CloseRequested;
         public event EventHandler<string>? PlayRequested;
+        public event EventHandler<IReadOnlyList<string>>? PlayMultipleRequested;
         public event Action<string, string>? PlaySpecificFileRequested;
 
         public bool IsEditingOrMerging => viewEdit.Visibility == Visibility.Visible || viewMerge.Visibility == Visibility.Visible;
@@ -223,8 +230,11 @@ namespace AnniPlayer.Views
         private string _editingPlaylistName = string.Empty;
         private bool _isNewPlaylist = false;
         private ObservableCollection<MergeItem> _mergeItems = new ObservableCollection<MergeItem>();
+        private ObservableCollection<MergeItem> _pickImportItems = new ObservableCollection<MergeItem>();
         private CancellationTokenSource _playlistThumbCts = new();
         private CancellationTokenSource? _hoverPreviewCts;
+        private string _currentLibrarySortField = string.Empty;
+        private bool _librarySortAscending = true;
 
         public PlaylistOverlay()
         {
@@ -233,6 +243,7 @@ namespace AnniPlayer.Views
             this.KeyDown += PlaylistOverlay_KeyDown;
             lbEditFiles.ItemsSource = _editFiles;
             lbMergePlaylists.ItemsSource = _mergeItems;
+            lbPickPlaylists.ItemsSource = _pickImportItems;
         }
 
         private void PlaylistOverlay_Loaded(object sender, RoutedEventArgs e)
@@ -243,10 +254,15 @@ namespace AnniPlayer.Views
         public void ResetAndRefresh()
         {
             CancelAllPendingThumbnails();
+            _currentLibrarySortField = string.Empty;
+            _librarySortAscending = true;
+            UpdateSortButtonsUI();
             _isNewPlaylist = false;
             _editingPlaylistName = string.Empty;
             _editFiles.Clear();
             _mergeItems.Clear();
+            _pickImportItems.Clear();
+            if (overlayPickPlaylists != null) overlayPickPlaylists.Visibility = Visibility.Collapsed;
             this.Focusable = true;
             this.Focus();
             SwitchToView("Selection");
@@ -259,6 +275,13 @@ namespace AnniPlayer.Views
             {
                 if (viewEdit.Visibility == Visibility.Visible)
                 {
+                    if (overlayPickPlaylists != null && overlayPickPlaylists.Visibility == Visibility.Visible)
+                    {
+                        overlayPickPlaylists.Visibility = Visibility.Collapsed;
+                        _pickImportItems.Clear();
+                        e.Handled = true;
+                        return;
+                    }
                     _isNewPlaylist = false;
                     _editingPlaylistName = string.Empty;
                     _editFiles.Clear();
@@ -316,13 +339,13 @@ namespace AnniPlayer.Views
         private void RefreshPlaylistsPreserveSelection(string? targetSelected = null)
         {
             string? selected = targetSelected ?? (lbPlaylists.SelectedValue as string);
-            var playlistItems = new List<object>();
+            var playlistItems = new List<PlaylistSummaryItem>();
             foreach (var key in PlaylistManager.Instance.SavedPlaylists.Keys.OrderBy(k => k))
             {
                 var count = PlaylistManager.Instance.SavedPlaylists[key].Count;
                 string countFmt = I18nService.Instance["LibraryVideosCount"];
                 if (string.IsNullOrEmpty(countFmt) || countFmt.StartsWith("[")) countFmt = "({0} 个媒体文件)";
-                playlistItems.Add(new { Name = key, Display = $"{key} ({string.Format(countFmt, count)})" });
+                playlistItems.Add(new PlaylistSummaryItem { Name = key, Display = $"{key} ({string.Format(countFmt, count)})" });
             }
             lbPlaylists.DisplayMemberPath = "Display";
             lbPlaylists.SelectedValuePath = "Name";
@@ -341,11 +364,168 @@ namespace AnniPlayer.Views
                 lbFiles.ItemsSource = null;
                 txtSelectedPlaylist.Text = I18nService.Instance["LibraryNoSelection"];
             }
+            UpdateSelectionFooterState();
+        }
+
+        private List<string> GetSelectedPlaylistNames()
+        {
+            return lbPlaylists.SelectedItems
+                .OfType<PlaylistSummaryItem>()
+                .Select(x => x.Name)
+                .Where(n => !string.IsNullOrEmpty(n))
+                .ToList();
+        }
+
+        private static void SetActionButtonEnabled(System.Windows.Controls.Button? btn, bool enabled)
+        {
+            if (btn == null) return;
+            btn.IsEnabled = enabled;
+            btn.Opacity = enabled ? 1.0 : 0.35;
+        }
+
+        private void UpdateSelectionFooterState()
+        {
+            int selCount = GetSelectedPlaylistNames().Count;
+            bool allowSingleActions = selCount < 2;
+
+            SetActionButtonEnabled(btnLoad, selCount >= 1);
+            SetActionButtonEnabled(btnDelete, selCount >= 1);
+            SetActionButtonEnabled(btnClearAll, PlaylistManager.Instance.SavedPlaylists.Count > 0);
+
+            SetActionButtonEnabled(btnNew, allowSingleActions);
+            SetActionButtonEnabled(btnEditMode, allowSingleActions);
+            SetActionButtonEnabled(btnMergeMode, allowSingleActions);
+            SetActionButtonEnabled(btnImport, allowSingleActions);
+            SetActionButtonEnabled(btnExport, allowSingleActions);
+
+            SetActionButtonEnabled(btnSortName, selCount == 1);
+            SetActionButtonEnabled(btnSortDate, selCount == 1);
+            SetActionButtonEnabled(btnCleanInvalid, allowSingleActions);
         }
 
         private void LbPlaylists_SelectionChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e)
         {
+            _currentLibrarySortField = string.Empty;
+            _librarySortAscending = true;
+            UpdateSortButtonsUI();
+            UpdateSelectionFooterState();
             RefreshSelectedPlaylistFiles();
+        }
+
+        private void UpdateSortButtonsUI()
+        {
+            string nameBase = I18nService.Instance["LibraryBtnSortName"];
+            if (string.IsNullOrEmpty(nameBase) || nameBase.StartsWith("[")) nameBase = "Name";
+            string dateBase = I18nService.Instance["LibraryBtnSortDate"];
+            if (string.IsNullOrEmpty(dateBase) || dateBase.StartsWith("[")) dateBase = "Date";
+
+            string arrow = _librarySortAscending ? " ↑" : " ↓";
+
+            if (btnSortName != null)
+            {
+                bool active = _currentLibrarySortField == "name";
+                btnSortName.Content = active ? (nameBase + arrow) : nameBase;
+                btnSortName.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, active ? "ThemeAccentBrush" : "ThemeTextBrush");
+                btnSortName.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, active ? "ThemeAccentBrush" : "ThemeBorderBrush");
+            }
+
+            if (btnSortDate != null)
+            {
+                bool active = _currentLibrarySortField == "date";
+                btnSortDate.Content = active ? (dateBase + arrow) : dateBase;
+                btnSortDate.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, active ? "ThemeAccentBrush" : "ThemeTextBrush");
+                btnSortDate.SetResourceReference(System.Windows.Controls.Control.BorderBrushProperty, active ? "ThemeAccentBrush" : "ThemeBorderBrush");
+            }
+        }
+
+        private void BtnSortByName_Click(object sender, RoutedEventArgs e)
+        {
+            if (lbPlaylists.SelectedValue is not string playlistName) return;
+            if (!PlaylistManager.Instance.SavedPlaylists.TryGetValue(playlistName, out var files) || files.Count <= 1) return;
+
+            if (_currentLibrarySortField == "name")
+            {
+                _librarySortAscending = !_librarySortAscending;
+            }
+            else
+            {
+                _currentLibrarySortField = "name";
+                _librarySortAscending = true;
+            }
+
+            var ordered = _librarySortAscending
+                ? files.OrderBy(p => Path.GetFileName(p) ?? p, StringComparer.OrdinalIgnoreCase).ThenBy(p => p, StringComparer.OrdinalIgnoreCase).ToList()
+                : files.OrderByDescending(p => Path.GetFileName(p) ?? p, StringComparer.OrdinalIgnoreCase).ThenByDescending(p => p, StringComparer.OrdinalIgnoreCase).ToList();
+
+            files.Clear();
+            files.AddRange(ordered);
+            PlaylistManager.Instance.SaveLibrary();
+
+            UpdateSortButtonsUI();
+            RefreshSelectedPlaylistFiles();
+        }
+
+        private async void BtnSortByDate_Click(object sender, RoutedEventArgs e)
+        {
+            if (lbPlaylists.SelectedValue is not string playlistName) return;
+            if (!PlaylistManager.Instance.SavedPlaylists.TryGetValue(playlistName, out var files) || files.Count <= 1) return;
+
+            if (_currentLibrarySortField == "date")
+            {
+                _librarySortAscending = !_librarySortAscending;
+            }
+            else
+            {
+                _currentLibrarySortField = "date";
+                _librarySortAscending = true;
+            }
+
+            bool asc = _librarySortAscending;
+            var snapshot = files.ToList();
+            if (btnSortName != null) btnSortName.IsEnabled = false;
+            if (btnSortDate != null) btnSortDate.IsEnabled = false;
+
+            try
+            {
+                var ordered = await Task.Run(() =>
+                {
+                    var stamped = snapshot.Select(p =>
+                    {
+                        DateTime dt = DateTime.MinValue;
+                        if (!string.IsNullOrWhiteSpace(p) && !PlaylistManager.IsNetworkUrl(p))
+                        {
+                            try
+                            {
+                                if (File.Exists(p)) dt = File.GetLastWriteTimeUtc(p);
+                            }
+                            catch { }
+                        }
+                        return (Path: p, Date: dt, Name: Path.GetFileName(p) ?? p);
+                    }).ToList();
+
+                    return asc
+                        ? stamped.OrderBy(x => x.Date).ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Select(x => x.Path).ToList()
+                        : stamped.OrderByDescending(x => x.Date).ThenByDescending(x => x.Name, StringComparer.OrdinalIgnoreCase).Select(x => x.Path).ToList();
+                });
+
+                if (PlaylistManager.Instance.SavedPlaylists.TryGetValue(playlistName, out var liveFiles))
+                {
+                    liveFiles.Clear();
+                    liveFiles.AddRange(ordered);
+                    PlaylistManager.Instance.SaveLibrary();
+                }
+
+                UpdateSortButtonsUI();
+                if (string.Equals(lbPlaylists.SelectedValue as string, playlistName, StringComparison.Ordinal))
+                {
+                    RefreshSelectedPlaylistFiles();
+                }
+            }
+            finally
+            {
+                if (btnSortName != null) btnSortName.IsEnabled = true;
+                if (btnSortDate != null) btnSortDate.IsEnabled = true;
+            }
         }
 
         private void CancelAllPendingThumbnails()
@@ -448,8 +628,18 @@ namespace AnniPlayer.Views
         {
             CancelAllPendingThumbnails();
 
-            if (lbPlaylists.SelectedValue is string name)
+            var selectedNames = GetSelectedPlaylistNames();
+            if (selectedNames.Count >= 2)
             {
+                int totalFiles = selectedNames.Sum(n => PlaylistManager.Instance.SavedPlaylists.TryGetValue(n, out var l) ? l.Count : 0);
+                lbFiles.ItemsSource = null;
+                txtSelectedPlaylist.Text = string.Format(I18nService.Instance["LibraryMultiSelectedHeader"], selectedNames.Count, totalFiles);
+                return;
+            }
+
+            if (selectedNames.Count == 1)
+            {
+                string name = selectedNames[0];
                 txtSelectedPlaylist.Text = name;
                 if (PlaylistManager.Instance.SavedPlaylists.TryGetValue(name, out var files))
                 {
@@ -521,10 +711,19 @@ namespace AnniPlayer.Views
 
         private void LbPlaylists_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
         {
-            if (e.Key == System.Windows.Input.Key.Delete && lbPlaylists.SelectedValue is string name)
+            if (e.Key == System.Windows.Input.Key.Delete)
             {
-                e.Handled = true;
-                ConfirmAndDeletePlaylist(name);
+                var selected = GetSelectedPlaylistNames();
+                if (selected.Count >= 2)
+                {
+                    e.Handled = true;
+                    ConfirmAndDeletePlaylists(selected);
+                }
+                else if (selected.Count == 1)
+                {
+                    e.Handled = true;
+                    ConfirmAndDeletePlaylist(selected[0]);
+                }
             }
         }
 
@@ -540,18 +739,29 @@ namespace AnniPlayer.Views
         private void BtnClose_Click(object sender, RoutedEventArgs e)
         {
             CancelAllPendingThumbnails();
+            _currentLibrarySortField = string.Empty;
+            _librarySortAscending = true;
+            UpdateSortButtonsUI();
             _isNewPlaylist = false;
             _editingPlaylistName = string.Empty;
             _editFiles.Clear();
             _mergeItems.Clear();
+            _pickImportItems.Clear();
+            if (overlayPickPlaylists != null) overlayPickPlaylists.Visibility = Visibility.Collapsed;
             CloseRequested?.Invoke(this, EventArgs.Empty);
         }
 
         private void BtnLoad_Click(object sender, RoutedEventArgs e)
         {
-            if (lbPlaylists.SelectedValue is string name)
+            var selected = GetSelectedPlaylistNames();
+            if (selected.Count >= 2)
             {
-                PlayRequested?.Invoke(this, name);
+                PlayMultipleRequested?.Invoke(this, selected);
+                CloseRequested?.Invoke(this, EventArgs.Empty);
+            }
+            else if (selected.Count == 1)
+            {
+                PlayRequested?.Invoke(this, selected[0]);
                 CloseRequested?.Invoke(this, EventArgs.Empty);
             }
         }
@@ -649,9 +859,38 @@ namespace AnniPlayer.Views
 
         private void BtnDelete_Click(object sender, RoutedEventArgs e)
         {
-            if (lbPlaylists.SelectedValue is string name)
+            var selected = GetSelectedPlaylistNames();
+            if (selected.Count >= 2)
             {
-                ConfirmAndDeletePlaylist(name);
+                ConfirmAndDeletePlaylists(selected);
+            }
+            else if (selected.Count == 1)
+            {
+                ConfirmAndDeletePlaylist(selected[0]);
+            }
+        }
+
+        private void ConfirmAndDeletePlaylists(IReadOnlyList<string> names)
+        {
+            string title = I18nService.Instance["LibraryDeleteConfirmTitle"];
+            string template = I18nService.Instance["LibraryDeleteMultiConfirmMsg"];
+            string message = string.Format(template, names.Count);
+
+            var result = System.Windows.MessageBox.Show(
+                message,
+                title,
+                System.Windows.MessageBoxButton.YesNo,
+                System.Windows.MessageBoxImage.Warning);
+
+            if (result == System.Windows.MessageBoxResult.Yes)
+            {
+                PlaylistManager.Instance.DeletePlaylists(names);
+                RefreshPlaylists();
+                if (lbPlaylists.Items.Count == 0)
+                {
+                    lbFiles.ItemsSource = null;
+                    txtSelectedPlaylist.Text = I18nService.Instance["LibraryNoSelection"];
+                }
             }
         }
 
@@ -824,6 +1063,68 @@ namespace AnniPlayer.Views
                     AddFolderToEditFiles(folder);
                 }
             }
+        }
+
+        private void BtnImportFromPlaylist_Click(object sender, RoutedEventArgs e)
+        {
+            _pickImportItems.Clear();
+            foreach (var key in PlaylistManager.Instance.SavedPlaylists.Keys.OrderBy(k => k))
+            {
+                if (!_isNewPlaylist && string.Equals(key, _editingPlaylistName, StringComparison.Ordinal))
+                    continue;
+                _pickImportItems.Add(new MergeItem { Name = key, IsSelected = false });
+            }
+
+            if (_pickImportItems.Count == 0)
+            {
+                System.Windows.MessageBox.Show(
+                    I18nService.Instance["LibraryImportFromPlaylistNone"],
+                    I18nService.Instance["LibraryTitle"],
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return;
+            }
+
+            overlayPickPlaylists.Visibility = Visibility.Visible;
+        }
+
+        private void BtnCancelPickImport_Click(object sender, RoutedEventArgs e)
+        {
+            overlayPickPlaylists.Visibility = Visibility.Collapsed;
+            _pickImportItems.Clear();
+        }
+
+        private void BtnConfirmPickImport_Click(object sender, RoutedEventArgs e)
+        {
+            var selectedNames = _pickImportItems.Where(x => x.IsSelected).Select(x => x.Name).ToList();
+            overlayPickPlaylists.Visibility = Visibility.Collapsed;
+            _pickImportItems.Clear();
+            if (selectedNames.Count == 0) return;
+
+            var existingSet = new HashSet<string>(_editFiles, StringComparer.OrdinalIgnoreCase);
+            int addedCount = 0;
+            int skippedDuplicates = 0;
+
+            foreach (var name in selectedNames)
+            {
+                if (!PlaylistManager.Instance.SavedPlaylists.TryGetValue(name, out var files)) continue;
+                foreach (var f in files)
+                {
+                    if (string.IsNullOrWhiteSpace(f)) continue;
+                    if (existingSet.Add(f))
+                    {
+                        _editFiles.Add(f);
+                        addedCount++;
+                    }
+                    else
+                    {
+                        skippedDuplicates++;
+                    }
+                }
+            }
+
+            string msg = string.Format(I18nService.Instance["LibraryImportFromPlaylistDone"], addedCount, skippedDuplicates);
+            System.Windows.MessageBox.Show(msg, I18nService.Instance["LibraryTitle"], MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private System.Windows.Point _dragEditStartPoint;

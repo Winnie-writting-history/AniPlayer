@@ -922,9 +922,80 @@ namespace AnniPlayer.Services
             }
         }
 
+        public async Task LoadPlaylistsAsync(IEnumerable<string> names, Action<string>? onPlayTarget = null)
+        {
+            var combined = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var name in names)
+            {
+                if (SavedPlaylists.TryGetValue(name, out var files))
+                {
+                    foreach (var f in files)
+                    {
+                        if (!string.IsNullOrWhiteSpace(f) && seen.Add(f))
+                        {
+                            combined.Add(f);
+                        }
+                    }
+                }
+            }
+
+            if (combined.Count == 0) return;
+
+            _bgScanCts?.Cancel();
+            var myCts = new CancellationTokenSource();
+            _bgScanCts = myCts;
+            var ct = myCts.Token;
+
+            ClearInternal(cancelScan: false, deferSave: true);
+
+            var naturalComparer = new NaturalStringComparer();
+            var sortedFiles = combined.OrderBy(f => Path.GetFileName(f), naturalComparer).ToList();
+
+            AddFilesBatch(sortedFiles, playImmediatelyFirst: false, deferSave: true);
+
+            string fileToPlay = sortedFiles[0];
+            var currentItem = Items.FirstOrDefault(i => string.Equals(i.FilePath, fileToPlay, StringComparison.OrdinalIgnoreCase));
+            if (currentItem != null)
+            {
+                SetCurrent(currentItem);
+                onPlayTarget?.Invoke(currentItem.FilePath);
+            }
+            else
+            {
+                onPlayTarget?.Invoke(fileToPlay);
+            }
+
+            SettingsService.Instance.Config.PlaylistSortMode = (int)PlaylistSortOption.NameAscending;
+            SettingsService.Instance.Save();
+            SortOptionChanged?.Invoke(PlaylistSortOption.NameAscending);
+
+            if (!ct.IsCancellationRequested)
+            {
+                var snapshot = Items.ToList();
+                await Task.Run(() => SaveSnapshot(snapshot));
+            }
+        }
+
         public void DeletePlaylist(string name)
         {
             if (SavedPlaylists.Remove(name))
+            {
+                SaveLibrary();
+            }
+        }
+
+        public void DeletePlaylists(IEnumerable<string> names)
+        {
+            bool changed = false;
+            foreach (var name in names)
+            {
+                if (SavedPlaylists.Remove(name))
+                {
+                    changed = true;
+                }
+            }
+            if (changed)
             {
                 SaveLibrary();
             }

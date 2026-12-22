@@ -43,6 +43,7 @@
                     
                     <Border BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="{DynamicResource ThemeBorderThickness}" CornerRadius="8" Background="{DynamicResource ThemeMenuBgBrush}">
                         <ListBox x:Name="lbPlaylists" Background="Transparent" BorderThickness="0"
+                                 SelectionMode="Extended"
                                  Foreground="{DynamicResource ThemeTextBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                  ScrollViewer.CanContentScroll="True"
                                  VirtualizingStackPanel.IsVirtualizing="True"
@@ -92,10 +93,18 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="txtSelectedPlaylist" Text="{Binding [LibraryNoSelection], Source={x:Static i18n:I18nService.Instance}}" Foreground="{DynamicResource ThemeAccentBrush}" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                    <Button x:Name="btnCleanInvalid" Grid.Column="1" Content="{Binding [LibraryBtnCleanInvalid], Source={x:Static i18n:I18nService.Instance}}" ToolTip="{Binding [LibraryTooltipCleanInvalid], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" FontSize="12" Padding="10,4" Margin="10,0,0,0" Click="BtnCleanInvalid_Click">
-                                        <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="{DynamicResource ThemeButtonCornerRadius}"/></Style></Button.Resources>
-                                    </Button>
+                                    <TextBlock x:Name="txtSelectedPlaylist" Text="{Binding [LibraryNoSelection], Source={x:Static i18n:I18nService.Instance}}" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" Foreground="{DynamicResource ThemeAccentBrush}" FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                        <Button x:Name="btnSortName" Content="{Binding [LibraryBtnSortName], Source={x:Static i18n:I18nService.Instance}}" ToolTip="{Binding [LibraryTooltipSortName], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" FontSize="12" Padding="8,4" Click="BtnSortByName_Click">
+                                            <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="{DynamicResource ThemeButtonCornerRadius}"/></Style></Button.Resources>
+                                        </Button>
+                                        <Button x:Name="btnSortDate" Content="{Binding [LibraryBtnSortDate], Source={x:Static i18n:I18nService.Instance}}" ToolTip="{Binding [LibraryTooltipSortDate], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" FontSize="12" Padding="8,4" Margin="6,0,0,0" Click="BtnSortByDate_Click">
+                                            <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="{DynamicResource ThemeButtonCornerRadius}"/></Style></Button.Resources>
+                                        </Button>
+                                        <Button x:Name="btnCleanInvalid" Content="{Binding [LibraryBtnCleanInvalid], Source={x:Static i18n:I18nService.Instance}}" ToolTip="{Binding [LibraryTooltipCleanInvalid], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" FontSize="12" Padding="9,4" Margin="6,0,0,0" Click="BtnCleanInvalid_Click">
+                                            <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="{DynamicResource ThemeButtonCornerRadius}"/></Style></Button.Resources>
+                                        </Button>
+                                    </StackPanel>
                                 </Grid>
                             </Border>
                             <ListBox x:Name="lbFiles" Grid.Row="1" Background="Transparent" BorderThickness="0"
@@ -285,24 +294,60 @@
                     <!-- Edit Footer -->
                     <Grid Grid.Row="2" Margin="0,15,0,0">
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="btnAddVideo" Content="{Binding [LibraryBtnAddVideo], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="16,8" Click="BtnAddVideo_Click">
+                            <Button x:Name="btnAddVideo" Content="{Binding [LibraryBtnAddVideo], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="12,8" Click="BtnAddVideo_Click">
                                 <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="16"/></Style></Button.Resources>
                             </Button>
-                            <Button x:Name="btnAddFolder" Content="{Binding [LibraryBtnAddFolder], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="16,8" Margin="10,0,0,0" Click="BtnAddFolder_Click">
+                            <Button x:Name="btnAddFolder" Content="{Binding [LibraryBtnAddFolder], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="12,8" Margin="8,0,0,0" Click="BtnAddFolder_Click">
                                 <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="16"/></Style></Button.Resources>
                             </Button>
-                            <Button x:Name="btnCleanInvalidEdit" Content="{Binding [LibraryBtnCleanInvalid], Source={x:Static i18n:I18nService.Instance}}" ToolTip="{Binding [LibraryTooltipCleanInvalidEdit], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="16,8" Margin="10,0,0,0" Click="BtnCleanInvalidEdit_Click">
+                            <Button x:Name="btnImportFromPlaylist" Content="{Binding [LibraryBtnImportFromPlaylist], Source={x:Static i18n:I18nService.Instance}}" ToolTip="{Binding [LibraryTooltipImportFromPlaylist], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="12,8" Margin="8,0,0,0" Click="BtnImportFromPlaylist_Click">
+                                <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="16"/></Style></Button.Resources>
+                            </Button>
+                            <Button x:Name="btnCleanInvalidEdit" Content="{Binding [LibraryBtnCleanInvalid], Source={x:Static i18n:I18nService.Instance}}" ToolTip="{Binding [LibraryTooltipCleanInvalidEdit], Source={x:Static i18n:I18nService.Instance}}" Background="#15FFFFFF" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="12,8" Margin="8,0,0,0" Click="BtnCleanInvalidEdit_Click">
                                 <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="16"/></Style></Button.Resources>
                             </Button>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Button x:Name="btnCancelEdit" Content="{Binding [LibraryBtnCancel], Source={x:Static i18n:I18nService.Instance}}" Background="Transparent" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="16,8" Margin="0,0,10,0" Click="BtnCancelEdit_Click">
+                            <Button x:Name="btnCancelEdit" Content="{Binding [LibraryBtnCancel], Source={x:Static i18n:I18nService.Instance}}" Background="Transparent" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="14,8" Margin="0,0,8,0" Click="BtnCancelEdit_Click">
                                 <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="{DynamicResource ThemeButtonCornerRadius}"/></Style></Button.Resources>
                             </Button>
-                            <Button x:Name="btnSaveEdit" Content="{Binding [LibraryBtnSave], Source={x:Static i18n:I18nService.Instance}}" Foreground="{DynamicResource ThemeTextBrush}" FontWeight="Bold" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="20,8" Click="BtnSaveEdit_Click" Background="{DynamicResource ThemePrimaryBtnBrush}">
+                            <Button x:Name="btnSaveEdit" Content="{Binding [LibraryBtnSave], Source={x:Static i18n:I18nService.Instance}}" Foreground="{DynamicResource ThemeTextBrush}" FontWeight="Bold" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="18,8" Click="BtnSaveEdit_Click" Background="{DynamicResource ThemePrimaryBtnBrush}">
                                 <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="{DynamicResource ThemeButtonCornerRadius}"/></Style></Button.Resources>
                             </Button>
                         </StackPanel>
+                    </Grid>
+
+                    <!-- Inline Picker Overlay: Import from Existing Playlists -->
+                    <Grid x:Name="overlayPickPlaylists" Grid.RowSpan="3" Background="#99000000" Visibility="Collapsed">
+                        <Border Width="440" Height="340" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Background="{DynamicResource ThemeDrawerBgBrush}" BorderBrush="{DynamicResource ThemeBorderBrush}"
+                                BorderThickness="{DynamicResource ThemeBorderThickness}" CornerRadius="{DynamicResource ThemePanelCornerRadius}" Padding="16">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Text="{Binding [LibraryPickPlaylistsTitle], Source={x:Static i18n:I18nService.Instance}}" Foreground="{DynamicResource ThemeAccentBrush}" FontWeight="Bold" FontSize="14" Margin="0,0,0,10" TextTrimming="CharacterEllipsis"/>
+                                <Border Grid.Row="1" BorderBrush="{DynamicResource ThemeBorderBrush}" BorderThickness="{DynamicResource ThemeBorderThickness}" CornerRadius="6" Background="{DynamicResource ThemeMenuBgBrush}">
+                                    <ListBox x:Name="lbPickPlaylists" Background="Transparent" BorderThickness="0" Foreground="{DynamicResource ThemeTextBrush}" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <CheckBox Content="{Binding Name}" IsChecked="{Binding IsSelected}" Foreground="{DynamicResource ThemeTextBrush}" Margin="4,3"/>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Border>
+                                <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                                    <Button x:Name="btnCancelPickImport" Content="{Binding [LibraryBtnCancel], Source={x:Static i18n:I18nService.Instance}}" Background="Transparent" Foreground="{DynamicResource ThemeTextBrush}" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="14,6" Margin="0,0,8,0" Click="BtnCancelPickImport_Click">
+                                        <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="{DynamicResource ThemeButtonCornerRadius}"/></Style></Button.Resources>
+                                    </Button>
+                                    <Button x:Name="btnConfirmPickImport" Content="{Binding [LibraryBtnConfirmImport], Source={x:Static i18n:I18nService.Instance}}" Foreground="{DynamicResource ThemeTextBrush}" FontWeight="Bold" BorderThickness="{DynamicResource ThemeButtonBorderThickness}" BorderBrush="{DynamicResource ThemeBorderBrush}" Cursor="Hand" Padding="16,6" Click="BtnConfirmPickImport_Click" Background="{DynamicResource ThemePrimaryBtnBrush}">
+                                        <Button.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="{DynamicResource ThemeButtonCornerRadius}"/></Style></Button.Resources>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
                     </Grid>
                 </Grid>
                 

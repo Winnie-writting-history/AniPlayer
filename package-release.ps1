@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Version = "v1.0.1",
     [switch]$NoPause = $false
 )
@@ -14,7 +14,7 @@ if (-not (Test-Path $distDir)) {
     New-Item -ItemType Directory -Path $distDir -Force | Out-Null
 }
 
-$excludedSkins = @("blue_marble", "sapphire", "teal_gold")
+$excludedSkins = @("blue_marble", "sapphire", "teal_gold", "carbon_crimson")
 $mediaExtensions = @("*.mp4", "*.mkv", "*.avi", "*.mov", "*.wmv", "*.flv", "*.webm", "*.ts", "*.m2ts", "*.mp3", "*.flac", "*.wav", "*.aac", "*.ogg", "*.opus", "*.m4a")
 
 # =========================================================================
